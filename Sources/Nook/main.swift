@@ -89,6 +89,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (WindowManager, layer 19) gives it away. Window names would need the
         // screen recording permission, so owner and layer have to do.
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.checkMissionControl() }
+        // Safety net: after sleep or a display change the window may have been
+        // taken off screen without Nook hiding it.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self, !self.panelHidden, !self.panel.isVisible else { return }
+            AgentBridge.log("window was off screen, showing it again")
+            self.layout()
+        }
         capture.start()
         mediaKeys.handler = { [weak self] key, isDown, modifiers in
             self?.handleVolumeKey(key, isDown: isDown, modifiers: modifiers) ?? false
@@ -201,6 +208,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             x: screen.frame.midX - size.width / 2,
             y: screen.frame.maxY - size.height,
             width: size.width, height: size.height), display: true)
+        // Closing the lid or plugging in a display can take the window off
+        // screen; bring it back unless it is meant to be hidden.
+        if !panelHidden { panel.alphaValue = 1; panel.orderFrontRegardless() }
     }
 
     @objc private func prefsChanged() {
