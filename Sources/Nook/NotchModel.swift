@@ -165,7 +165,9 @@ final class NotchModel: ObservableObject {
     }
 
     var collapsedSize: CGSize {
-        CGSize(width: centerWidth + 2 * sideWidth + 2 * Self.ear + (hovering ? 10 : 0),
+        // Beside a real notch the menu bar icons sit close, so hovering does
+        // not widen it into them.
+        CGSize(width: centerWidth + 2 * sideWidth + 2 * Self.ear + (hovering && !hasPhysicalNotch ? 10 : 0),
                height: baseSize.height + (hovering ? 4 : 0) + (showsPeek ? Self.peekHeight : 0))
     }
 
