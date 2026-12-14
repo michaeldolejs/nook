@@ -174,27 +174,27 @@ enum AgentBridge {
         let tool = json["tool_name"] as? String ?? ""
         if event == "PreToolUse" {
             switch tool {
-            case "AskUserQuestion": return "Has a question for you"
-            case "ExitPlanMode": return "Plan ready for review"
+            case "AskUserQuestion": return L("Has a question for you", "Má pro tebe otázku")
+            case "ExitPlanMode": return L("Plan ready for review", "Plán je připravený ke kontrole")
             default: break
             }
         }
         if event == "PreToolUse" || event == "PermissionRequest" {
             switch tool {
-            case "AskUserQuestion": return "Has a question for you"
-            case "ExitPlanMode": return "Plan ready for review"
-            case "": return "Needs your permission"
-            default: if event == "PermissionRequest" { return "Wants to use \(tool)" }
+            case "AskUserQuestion": return L("Has a question for you", "Má pro tebe otázku")
+            case "ExitPlanMode": return L("Plan ready for review", "Plán je připravený ke kontrole")
+            case "": return L("Needs your permission", "Potřebuje tvé svolení")
+            default: if event == "PermissionRequest" { return L("Wants to use \(tool)", "Chce použít \(tool)") }
             }
         }
         // Codex `notify` types.
         switch json["type"] as? String {
-        case "approval-requested": return "Needs your approval"
-        case "plan-mode-prompt": return "Plan ready for review"
-        case "async-question": return "Has a question for you"
+        case "approval-requested": return L("Needs your approval", "Potřebuje tvé schválení")
+        case "plan-mode-prompt": return L("Plan ready for review", "Plán je připravený ke kontrole")
+        case "async-question": return L("Has a question for you", "Má pro tebe otázku")
         default: break
         }
-        return "Needs you"
+        return L("Needs you", "Potřebuje tě")
     }
 
     private static func session(from json: [String: Any]) -> String {
@@ -232,7 +232,7 @@ enum AgentBridge {
 
     static func alert(from note: Notification) -> AgentAlert? {
         guard let source = note.userInfo?["source"] as? String else { return nil }
-        let message = (note.userInfo?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Needs you"
+        let message = (note.userInfo?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? L("Needs you", "Potřebuje tě")
         return AgentAlert(source: source, message: message, session: note.userInfo?["session"] as? String ?? "")
     }
 }

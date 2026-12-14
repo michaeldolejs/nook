@@ -109,7 +109,7 @@ final class NotchModel: ObservableObject {
     var workingName: String {
         let sources = Set(threads.filter { $0.state == .working }.map(\.source))
         if sources.count == 1, let one = sources.first { return AgentBridge.displayName(for: one) }
-        return "Agents"
+        return L("Agents", "Agenti")
     }
     static let peekHeight: CGFloat = 20
 
@@ -172,7 +172,7 @@ final class NotchModel: ObservableObject {
     /// The line under a real notch: what Claude or Codex needs, or the song.
     var underLine: (lead: String, rest: String)? {
         guard hasPhysicalNotch, !expanded else { return nil }
-        if case .done(let name) = hud { return (name, doneThread.isEmpty ? "Done" : "Done · " + doneThread) }
+        if case .done(let name) = hud { return (name, doneThread.isEmpty ? L("Done", "Hotovo") : L("Done", "Hotovo") + " · " + doneThread) }
         guard hud == nil else { return nil }
         if let alert = alerts.first { return (alert.title, alert.message) }
         if showsMedia, let title = shownTitle { return (title, title == trackTitle ? trackArtist : "") }

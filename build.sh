@@ -18,6 +18,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Nook</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>cs</string></array>
   <key>CFBundleDisplayName</key><string>Nook</string>
   <key>CFBundleIdentifier</key><string>local.nook.app</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
