@@ -46,7 +46,13 @@ final class NotchModel: ObservableObject {
     /// The pointer is over the music side of the notch.
     @Published var hoveringMusic = false
     /// On a real notch, hovering only names the song; a click opens the player.
-    var hoverTitleOnly: Bool { hasPhysicalNotch && Prefs.bool(Prefs.hoverTitleOnly) }
+    /// The cover in the collapsed notch; a little smaller beside a real notch
+    /// so the notch keeps clear of the menu bar icons.
+    var collapsedArtwork: CGFloat { (baseSize.height - 10) * (hasPhysicalNotch ? 0.75 : 0.9) }
+
+    /// Hovering the music side never opens the player (a click does); on a
+    /// real notch it names the song underneath, elsewhere the bar already does.
+    var hoverTitleOnly: Bool { Prefs.bool(Prefs.hoverTitleOnly) }
     /// The title under the notch: a new song for a moment, or while hovering.
     var shownTitle: String? {
         if let peekTitle { return peekTitle }
@@ -153,7 +159,12 @@ final class NotchModel: ObservableObject {
             if let alert = alerts.first { return alert.host.isEmpty ? 58 : 84 }
             // The agent status fits the same slot as the waveform, so the notch
             // does not grow over the menu bar icons next to it.
-            if showsMedia { return baseSize.height }
+            if showsMedia {
+                // Beside a real notch the menu bar icons start close by: just
+                // room for the cover and its inset, nothing to spare.
+                guard hasPhysicalNotch else { return baseSize.height }
+                return collapsedArtwork + (baseSize.height - collapsedArtwork) / 2 + 1
+            }
             return 40
         }
     }

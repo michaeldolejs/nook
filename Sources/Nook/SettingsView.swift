@@ -233,7 +233,7 @@ struct SettingsView: View {
                 Toggle(L("Show what is playing when collapsed", "Ukazovat, co hraje, i ve sbaleném stavu"), isOn: $showMedia)
                 slider(L("Hide after pausing for", "Skrýt po pozastavení za"), value: $mediaIdle, range: 0...30, unit: L("s", "s"), digits: 0)
                 Toggle(L("Show a new song’s title under the notch", "Ukázat název nové skladby pod výřezem"), isOn: $showTrackChange)
-                Toggle(L("On a notch, hovering shows only the song’s title (a click opens the player)", "U výřezu ukáže najetí myší jen název skladby (kliknutí otevře přehrávač)"), isOn: $hoverTitleOnly)
+                Toggle("Hovering only shows the song; a click opens the player", isOn: $hoverTitleOnly)
             } footer: {
                 Text(L("Nook only follows the chosen music app. Video in a browser, Netflix, YouTube or any other player never appears.", "Nook sleduje jen zvolenou hudební aplikaci. Video v prohlížeči, Netflix, YouTube ani jiný přehrávač se v něm neobjeví."))
             }

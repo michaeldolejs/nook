@@ -131,7 +131,7 @@ private struct CollapsedContent: View {
     private var mediaSlots: Bool {
         !usesCenter && model.showsMedia && model.hud == nil && model.alerts.isEmpty
     }
-    private var artworkSize: CGFloat { (model.baseSize.height - 10) * 0.9 }
+    private var artworkSize: CGFloat { model.collapsedArtwork }
     private var mediaInset: CGFloat { (model.baseSize.height - artworkSize) / 2 }
 
     var body: some View {
