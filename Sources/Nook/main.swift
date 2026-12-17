@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Mission Control has no notification; its full-screen shield window
         // (WindowManager, layer 19) gives it away. Window names would need the
         // screen recording permission, so owner and layer have to do.
-        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.checkMissionControl() }
+        Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.checkMissionControl() }
         // Safety net: after sleep or a display change the window may have been
         // taken off screen without Nook hiding it.
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         updateAgentApps()
         refreshRecent()
-        Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.refreshRecent() }
+        Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in self?.refreshRecent() }
         updater.start()
         updateMediaKeyTap()
         DistributedNotificationCenter.default().addObserver(

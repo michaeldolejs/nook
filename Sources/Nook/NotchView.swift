@@ -541,28 +541,63 @@ private struct LevelBar: View {
     }
 }
 
-private struct PlayingBars: View {
+/// The playing waveform. The bars move by Core Animation, which the system
+/// runs on its own: Nook does no work per frame (a SwiftUI timeline here kept
+/// the whole notch redrawing and cost several percent of CPU).
+private struct PlayingBars: NSViewRepresentable {
     let active: Bool
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2.5) {
-                ForEach(0..<4, id: \.self) { index in
-                    Capsule()
-                        .fill(Color.white.opacity(active ? 0.6 : 0.3))
-                        .frame(width: 1.5)
-                        .scaleEffect(y: scale(index, at: time), anchor: .center)
-                }
-            }
-        }
+    func makeNSView(context: Context) -> BarsView { BarsView() }
+    func updateNSView(_ view: BarsView, context: Context) { view.active = active }
+}
+
+final class BarsView: NSView {
+    private let bars: [CALayer] = (0..<4).map { _ in CALayer() }
+    var active = false { didSet { if active != oldValue { refresh() } } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for bar in bars { layer?.addSublayer(bar) }
     }
 
-    private func scale(_ index: Int, at time: Double) -> CGFloat {
-        guard active else { return 0.3 }
-        let i = Double(index)
-        let phase: Double = sin(time * (2.4 + i * 0.6) + i * 1.7)
-        return CGFloat(0.35 + 0.65 * abs(phase))
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        let width: CGFloat = 1.5, gap: CGFloat = 2.5
+        let total = CGFloat(bars.count) * width + CGFloat(bars.count - 1) * gap
+        var x = (bounds.width - total) / 2
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        for bar in bars {
+            bar.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+            bar.position = CGPoint(x: x + width / 2, y: bounds.midY)
+            bar.cornerRadius = width / 2
+            x += width + gap
+        }
+        CATransaction.commit()
+        refresh()
+    }
+
+    private func refresh() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        for (index, bar) in bars.enumerated() {
+            bar.backgroundColor = NSColor.white.withAlphaComponent(active ? 0.6 : 0.3).cgColor
+            bar.removeAllAnimations()
+            bar.transform = CATransform3DMakeScale(1, active ? 1 : 0.3, 1)
+            guard active else { continue }
+            let i = Double(index)
+            let pulse = CABasicAnimation(keyPath: "transform.scale.y")
+            pulse.fromValue = 0.35
+            pulse.toValue = 1.0
+            pulse.duration = 0.32 + i * 0.07
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            pulse.timeOffset = i * 0.13
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(pulse, forKey: "pulse")
+        }
+        CATransaction.commit()
     }
 }
 
@@ -582,20 +617,17 @@ private struct PlayPauseBars: View {
 }
 
 /// An agent is at work: a slowly breathing orange sparkle.
+/// A still orange sparkle: an animation here would redraw the notch many
+/// times a second for as long as an agent works.
 private struct WorkingSparkle: View {
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            Image(systemName: "sparkle")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.orange)
-                .opacity(0.55 + 0.45 * (0.5 + 0.5 * sin(t * 2.2)))
-                .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 8) * 45))
-        }
+        Image(systemName: "sparkle")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.orange)
     }
 }
 
-/// Agent status beside the music: a sparkle that breathes orange while an
+/// Agent status beside the music: an orange sparkle while an
 /// agent works (faint when all is quiet) and how many threads there are.
 private struct AgentStatus: View {
     let working: Int

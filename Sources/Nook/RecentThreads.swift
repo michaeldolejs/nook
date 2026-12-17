@@ -60,6 +60,20 @@ enum RecentThreads {
 
     private static func codex() -> [AgentSession] {
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/session_index.jsonl")
+        // The index changes only when Codex renames or updates a thread.
+        let stamp = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        lock.lock()
+        if let stamp, stamp == codexStamp { let cached = codexCache; lock.unlock(); return cached }
+        lock.unlock()
+        let threads = readCodex(url)
+        lock.lock(); codexStamp = stamp; codexCache = threads; lock.unlock()
+        return threads
+    }
+
+    private static var codexStamp: Date?
+    private static var codexCache: [AgentSession] = []
+
+    private static func readCodex(_ url: URL) -> [AgentSession] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         // Only the tail: the index grows by a line per rename or update.
