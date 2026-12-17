@@ -344,6 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         sync.publish(alerts: [], threads: [])
+        sync.flush()
     }
 
     /// A finished turn shows for a moment, unless something more pressing is up.

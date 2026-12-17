@@ -617,17 +617,51 @@ private struct PlayPauseBars: View {
 }
 
 /// An agent is at work: a slowly breathing orange sparkle.
-/// A still orange sparkle: an animation here would redraw the notch many
-/// times a second for as long as an agent works.
-private struct WorkingSparkle: View {
-    var body: some View {
-        Image(systemName: "sparkle")
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.orange)
+/// An orange sparkle that slowly breathes while an agent works. Core Animation
+/// runs the pulse on its own, so it costs Nook nothing per frame.
+private struct WorkingSparkle: NSViewRepresentable {
+    func makeNSView(context: Context) -> SparkleView { SparkleView() }
+    func updateNSView(_ view: SparkleView, context: Context) {}
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: SparkleView, context: Context) -> CGSize? {
+        CGSize(width: 14, height: 14)
     }
 }
 
-/// Agent status beside the music: an orange sparkle while an
+final class SparkleView: NSView {
+    private let icon = CALayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+            .applying(.init(paletteColors: [.systemOrange]))
+        icon.contents = NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        icon.contentsGravity = .resizeAspect
+        layer?.addSublayer(icon)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        icon.frame = bounds
+        icon.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+        guard icon.animation(forKey: "breathe") == nil else { return }
+        let breathe = CABasicAnimation(keyPath: "opacity")
+        breathe.fromValue = 1.0
+        breathe.toValue = 0.35
+        breathe.duration = 1.1
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        icon.add(breathe, forKey: "breathe")
+    }
+}
+
+/// Agent status beside the music: a breathing orange sparkle while an
 /// agent works (faint when all is quiet) and how many threads there are.
 private struct AgentStatus: View {
     let working: Int

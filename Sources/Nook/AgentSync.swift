@@ -13,6 +13,10 @@ final class AgentSync {
     private var lastWritten = Data()
     private var lastWriteDate = Date.distantPast
     private var knownHosts = Set<String>()
+    /// Files in Dropbox can be slow to read: all file work happens here, off
+    /// the main thread, and a file is read again only once it changed.
+    private let queue = DispatchQueue(label: "nook.agent-sync", qos: .utility)
+    private var cached: [URL: (Date, Data)] = [:]
 
     /// A Mac that has not written for this long is asleep or off.
     private static let staleAfter: TimeInterval = 15 * 60
@@ -24,8 +28,10 @@ final class AgentSync {
     }
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.read() }
-        read()
+        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            self?.queue.async { self?.read() }
+        }
+        queue.async { [weak self] in self?.read() }
     }
 
     /// Writes this Mac's state. Unchanged state is rewritten once a minute as
@@ -47,10 +53,29 @@ final class AgentSync {
         var stamped = body
         stamped["updated"] = Date().timeIntervalSince1970
         guard let out = try? JSONSerialization.data(withJSONObject: stamped, options: [.sortedKeys]) else { return }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? out.write(to: file(for: host), options: .atomic)
+        let target = file(for: host)
+        queue.async {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? out.write(to: target, options: .atomic)
+        }
         lastWritten = data
         lastWriteDate = Date()
+    }
+
+    /// Waits for pending writes, so the last state lands before Nook quits.
+    func flush() { queue.sync {} }
+
+    private func deliver(_ host: String, _ alerts: [AgentAlert], _ threads: [AgentSession]) {
+        DispatchQueue.main.async { [weak self] in self?.onRemote?(host, alerts, threads) }
+    }
+
+    private func contents(of url: URL) -> Data? {
+        guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        else { return nil }
+        if let hit = cached[url], hit.0 == date { return hit.1 }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        cached[url] = (date, data)
+        return data
     }
 
     private func read() {
@@ -62,12 +87,12 @@ final class AgentSync {
             guard name != host else { continue }
             seen.insert(name)
             guard Prefs.bool(Prefs.shareAcrossMacs),
-                  let data = try? Data(contentsOf: url),
+                  let data = contents(of: url),
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let updated = json["updated"] as? Double,
                   Date().timeIntervalSince1970 - updated < Self.staleAfter
             else {
-                onRemote?(name, [], [])
+                deliver(name, [], [])
                 continue
             }
             let alerts = (json["alerts"] as? [[String: Any]] ?? []).compactMap { entry -> AgentAlert? in
@@ -88,10 +113,10 @@ final class AgentSync {
                                     title: entry["title"] as? String ?? "",
                                     state: state, updated: Date(timeIntervalSince1970: entry["updated"] as? Double ?? updated))
             }
-            onRemote?(name, alerts, threads)
+            deliver(name, alerts, threads)
         }
         // A Mac whose file disappeared takes its alerts with it.
-        for gone in knownHosts.subtracting(seen) { onRemote?(gone, [], []) }
+        for gone in knownHosts.subtracting(seen) { deliver(gone, [], []) }
         knownHosts = seen
     }
 
