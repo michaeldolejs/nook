@@ -1,4 +1,4 @@
-![Nook](docs/cover.png)
+![Nook](docs/preview.png)
 
 # Nook
 
