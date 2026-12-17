@@ -1,5 +1,5 @@
 #!/bin/zsh
-# One-click start used by "Spustit Nook.app": builds Nook when the installed copy
+# One-click start used by "Launch Nook.app": builds Nook when the installed copy
 # is missing or older than the sources, connects the agent hooks, then opens it.
 set -e
 cd "$(dirname "$0")/.."

@@ -492,13 +492,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setUpMainMenu() {
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: L("Settings…", "Nastavení…"), action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: L("Quit Nook", "Ukončit Nook"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Nook", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let appItem = NSMenuItem()
         appItem.submenu = appMenu
-        let windowMenu = NSMenu(title: L("Window", "Okno"))
-        windowMenu.addItem(withTitle: L("Close", "Zavřít"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         let windowItem = NSMenuItem()
         windowItem.submenu = windowMenu
         let main = NSMenu()
@@ -511,9 +511,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Nook")
         let menu = NSMenu()
-        menu.addItem(withTitle: L("Settings…", "Nastavení…"), action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: L("Quit Nook", "Ukončit Nook"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Nook", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
     }
@@ -526,7 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 680, height: 500),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.contentView = hosting
-            window.title = L("Nook Settings", "Nastavení Nooku")
+            window.title = "Nook Settings"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden

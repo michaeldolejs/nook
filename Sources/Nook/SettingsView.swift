@@ -53,9 +53,9 @@ struct SettingsView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .general: return L("General", "Obecné")
-            case .notifications: return L("Notifications", "Oznámení")
-            case .playing: return L("Now Playing", "Právě hraje")
+            case .general: return "General"
+            case .notifications: return "Notifications"
+            case .playing: return "Now Playing"
             case .agents: return "Claude & Codex"
             }
         }
@@ -154,7 +154,7 @@ struct SettingsView: View {
     private var general: some View {
         Form {
             Section {
-                Toggle(L("Launch at login", "Spouštět po přihlášení"), isOn: $state.launchAtLogin)
+                Toggle("Launch at login", isOn: $state.launchAtLogin)
                     .onChange(of: state.launchAtLogin) { _, enabled in
                         do {
                             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -162,36 +162,36 @@ struct SettingsView: View {
                             state.launchAtLogin = SMAppService.mainApp.status == .enabled
                         }
                     }
-                Toggle(L("Show icon in Dock", "Zobrazit ikonu v Docku"), isOn: $showDockIcon)
-                Picker(L("Display on", "Zobrazit na"), selection: $displayMode) {
-                    Text(L("Main display", "Hlavním monitoru")).tag("main")
-                    Text(L("Display with notch", "Monitoru s výřezem")).tag("notch")
+                Toggle("Show icon in Dock", isOn: $showDockIcon)
+                Picker("Display on", selection: $displayMode) {
+                    Text("Main display").tag("main")
+                    Text("Display with notch").tag("notch")
                 }
-                Toggle(L("Contrast outline", "Kontrastní obrys"), isOn: $outline)
+                Toggle("Contrast outline", isOn: $outline)
             }
-            Section(L("Opening", "Otevírání")) {
-                Toggle(L("Open on hover", "Otevřít při najetí myší"), isOn: $openOnHover)
+            Section("Opening") {
+                Toggle("Open on hover", isOn: $openOnHover)
                 if openOnHover {
-                    slider(L("Open delay", "Prodleva otevření"), value: $openDelay, range: 0...1, unit: L("s", "s"))
+                    slider("Open delay", value: $openDelay, range: 0...1, unit: "s")
                 }
-                slider(L("Close delay", "Prodleva zavření"), value: $closeDelay, range: 0.1...1.5, unit: L("s", "s"))
+                slider("Close delay", value: $closeDelay, range: 0.1...1.5, unit: "s")
             }
-            Section(L("Displays without a notch", "Monitory bez výřezu")) {
-                slider(L("Idle width", "Šířka v klidu"), value: $fakeNotchWidth, range: 100...260, unit: L("pt", "pt"), digits: 0)
-                slider(L("Active width", "Šířka při aktivitě"), value: $fakeActiveWidth, range: 180...420, unit: L("pt", "pt"), digits: 0)
+            Section("Displays without a notch") {
+                slider("Idle width", value: $fakeNotchWidth, range: 100...260, unit: "pt", digits: 0)
+                slider("Active width", value: $fakeActiveWidth, range: 180...420, unit: "pt", digits: 0)
             }
             Section {
-                Toggle(L("Hide while sharing or recording", "Skrýt při sdílení nebo nahrávání"), isOn: $hideOnCapture)
+                Toggle("Hide while sharing or recording", isOn: $hideOnCapture)
                 if hideOnCapture {
-                    Toggle(L("Also hide during calls without sharing", "Skrýt i při hovorech bez sdílení"), isOn: $hideDuringCalls)
-                    Toggle(L("Keep showing during Chrome Remote Desktop", "Zobrazovat i při Vzdálené ploše Chrome"), isOn: $showDuringRemoteDesktop)
+                    Toggle("Also hide during calls without sharing", isOn: $hideDuringCalls)
+                    Toggle("Keep showing during Chrome Remote Desktop", isOn: $showDuringRemoteDesktop)
                 }
-                Toggle(L("Hide from screenshots", "Skrýt na snímcích obrazovky"), isOn: $hideFromScreenshots)
-                Toggle(L("Hide in Mission Control", "Skrýt v Mission Control"), isOn: $hideInMissionControl)
+                Toggle("Hide from screenshots", isOn: $hideFromScreenshots)
+                Toggle("Hide in Mission Control", isOn: $hideInMissionControl)
             } header: {
-                Text(L("Screen capture", "Záznam obrazovky"))
+                Text("Screen capture")
             } footer: {
-                Text(L("While the microphone is on, the system cannot tell a call with sharing from one without. The second option therefore hides Nook during every call.", "Když je zapnutý mikrofon, systém nerozliší hovor se sdílením od hovoru bez něj. Druhá volba proto skryje Nook při každém hovoru."))
+                Text("While the microphone is on, the system cannot tell a call with sharing from one without. The second option therefore hides Nook during every call.")
             }
         }
     }
@@ -199,25 +199,25 @@ struct SettingsView: View {
     private var notices: some View {
         Form {
             Section {
-                Toggle(L("Show volume changes", "Zobrazit změny hlasitosti"), isOn: $showVolume)
-                slider(L("Duration", "Doba zobrazení"), value: $volumeDuration, range: 0.5...4, unit: L("s", "s"), digits: 1)
+                Toggle("Show volume changes", isOn: $showVolume)
+                slider("Duration", value: $volumeDuration, range: 0.5...4, unit: "s", digits: 1)
                 if showVolume && !MediaKeyTap.isTrusted {
-                    LabeledContent(L("Accessibility permission needed to replace the system overlay", "K nahrazení systémového ukazatele je potřeba oprávnění Zpřístupnění")) {
-                        Button(L("Open Settings", "Otevřít Nastavení")) {
+                    LabeledContent("Accessibility permission needed to replace the system overlay") {
+                        Button("Open Settings") {
                             MediaKeyTap.requestTrust()
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                         }
                     }
                 }
             } header: {
-                Text(L("Sound", "Zvuk"))
+                Text("Sound")
             } footer: {
-                Text(L("With this on, Nook handles the volume keys itself and the system volume overlay stays hidden.", "Když je tohle zapnuté, Nook obsluhuje klávesy hlasitosti sám a systémový ukazatel hlasitosti se neukáže."))
+                Text("With this on, Nook handles the volume keys itself and the system volume overlay stays hidden.")
             }
-            Section(L("Battery and devices", "Baterie a zařízení")) {
-                Toggle(L("Charger connected and disconnected", "Připojení a odpojení nabíječky"), isOn: $showBattery)
-                Toggle(L("Audio output changes (headphones)", "Změna zvukového výstupu (sluchátka)"), isOn: $showDevice)
-                slider(L("Duration", "Doba zobrazení"), value: $noticeDuration, range: 1...8, unit: L("s", "s"), digits: 1)
+            Section("Battery and devices") {
+                Toggle("Charger connected and disconnected", isOn: $showBattery)
+                Toggle("Audio output changes (headphones)", isOn: $showDevice)
+                slider("Duration", value: $noticeDuration, range: 1...8, unit: "s", digits: 1)
             }
         }
     }
@@ -225,17 +225,17 @@ struct SettingsView: View {
     private var playing: some View {
         Form {
             Section {
-                Picker(L("Source", "Zdroj"), selection: $musicSource) {
+                Picker("Source", selection: $musicSource) {
                     Text(verbatim: "Spotify").tag("spotify")
-                    Text(L("Music", "Hudba")).tag("music")
-                    Text(L("Spotify and Music", "Spotify a Hudba")).tag("both")
+                    Text("Music").tag("music")
+                    Text("Spotify and Music").tag("both")
                 }
-                Toggle(L("Show what is playing when collapsed", "Ukazovat, co hraje, i ve sbaleném stavu"), isOn: $showMedia)
-                slider(L("Hide after pausing for", "Skrýt po pozastavení za"), value: $mediaIdle, range: 0...30, unit: L("s", "s"), digits: 0)
-                Toggle(L("Show a new song’s title under the notch", "Ukázat název nové skladby pod výřezem"), isOn: $showTrackChange)
+                Toggle("Show what is playing when collapsed", isOn: $showMedia)
+                slider("Hide after pausing for", value: $mediaIdle, range: 0...30, unit: "s", digits: 0)
+                Toggle("Show a new song’s title under the notch", isOn: $showTrackChange)
                 Toggle("Hovering only shows the song; a click opens the player", isOn: $hoverTitleOnly)
             } footer: {
-                Text(L("Nook only follows the chosen music app. Video in a browser, Netflix, YouTube or any other player never appears.", "Nook sleduje jen zvolenou hudební aplikaci. Video v prohlížeči, Netflix, YouTube ani jiný přehrávač se v něm neobjeví."))
+                Text("Nook only follows the chosen music app. Video in a browser, Netflix, YouTube or any other player never appears.")
             }
         }
     }
@@ -243,19 +243,19 @@ struct SettingsView: View {
     private var agents: some View {
         Form {
             Section {
-                Toggle(L("Show when Claude or Codex needs something", "Ukázat, když Claude nebo Codex něco potřebuje"), isOn: $showAgents)
-                Toggle(L("Briefly show when they finish", "Krátce ukázat, když dokončí práci"), isOn: $showAgentDone)
-                Toggle(L("Show while they are working", "Ukazovat, když pracují"), isOn: $showWorking)
-                Toggle(L("Share alerts with my other Mac (via Dropbox)", "Sdílet upozornění s mým druhým Macem (přes Dropbox)"), isOn: $shareAcrossMacs)
-                Toggle(L("Play sound", "Přehrát zvuk"), isOn: $agentSound)
+                Toggle("Show when Claude or Codex needs something", isOn: $showAgents)
+                Toggle("Briefly show when they finish", isOn: $showAgentDone)
+                Toggle("Show while they are working", isOn: $showWorking)
+                Toggle("Share alerts with my other Mac (via Dropbox)", isOn: $shareAcrossMacs)
+                Toggle("Play sound", isOn: $agentSound)
             } footer: {
-                Text(L("An alert takes the place of music in the notch and stays until it is resolved: the agent carries on, you click the alert, or you dismiss it. Alerts are sent by hooks, see hooks/README.md in the project folder.", "Upozornění zabere ve výřezu místo hudby a zůstane, dokud se nevyřeší: agent pokračuje, klikneš na upozornění, nebo ho zavřeš. Upozornění posílají hooky, viz hooks/README.md ve složce projektu."))
+                Text("An alert takes the place of music in the notch and stays until it is resolved: the agent carries on, you click the alert, or you dismiss it. Alerts are sent by hooks, see hooks/README.md in the project folder.")
             }
             Section {
-                Button(L("Send a test alert", "Poslat zkušební upozornění")) {
+                Button("Send a test alert") {
                     DistributedNotificationCenter.default().postNotificationName(
                         AgentBridge.notification, object: nil,
-                        userInfo: ["source": "claude", "message": L("Test alert", "Zkušební upozornění")],
+                        userInfo: ["source": "claude", "message": "Test alert"],
                         deliverImmediately: true)
                 }
             }

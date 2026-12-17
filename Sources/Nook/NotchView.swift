@@ -79,9 +79,9 @@ struct NotchView: View {
             }
         }
         .contextMenu {
-            Button(L("Settings…", "Nastavení…")) { NotificationCenter.default.post(name: .nookOpenSettings, object: nil) }
+            Button("Settings…") { NotificationCenter.default.post(name: .nookOpenSettings, object: nil) }
             Divider()
-            Button(L("Quit Nook", "Ukončit Nook")) { NSApp.terminate(nil) }
+            Button("Quit Nook") { NSApp.terminate(nil) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Opening has a little bounce; closing settles faster and without overshoot.
@@ -242,18 +242,18 @@ private struct CollapsedContent: View {
                     .frame(height: 5)
                     .padding(.horizontal, 6)
             case .charging(let level, let pluggedIn):
-                line(pluggedIn ? L("Charging", "Nabíjí se") : L("On battery", "Na baterii"), percentText(level))
+                line(pluggedIn ? "Charging" : "On battery", percentText(level))
             case .device(let name):
                 line(name)
             case .done(let name):
-                line(name, L("Done", "Hotovo"))
+                line(name, "Done")
             case nil:
                 if let alert = model.alerts.first {
                     line(alert.title, alert.message)
                 } else if model.showsMedia {
                     line(media.title, media.artist)
                 } else if model.workingCount > 0 {
-                    line(model.workingName, L("Working", "Pracuje"))
+                    line(model.workingName, "Working")
                 }
             }
         } else {
@@ -335,11 +335,11 @@ private struct ExpandedContent: View {
                 Artwork(image: media.artwork, size: 40, radius: 9)
                     .onTapGesture { media.openSourceApp() }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(media.hasTrack ? media.title : L("Nothing playing", "Nic nehraje"))
+                    Text(media.hasTrack ? media.title : "Nothing playing")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    Text(media.hasTrack ? media.artist : L("Spotify or Music", "Spotify nebo Hudba"))
+                    Text(media.hasTrack ? media.artist : "Spotify or Music")
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
@@ -612,7 +612,7 @@ private struct PlayPauseBars: View {
             .contentShape(Rectangle())
             .onTapGesture { media.playPause() }
             .padding(-6)
-            .help(media.isPlaying ? L("Pause", "Pozastavit") : L("Play", "Přehrát"))
+            .help(media.isPlaying ? "Pause" : "Play")
     }
 }
 
@@ -697,7 +697,7 @@ private struct ThreadList: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 0) {
                 if threads.isEmpty {
-                    Text(L("No threads yet", "Zatím žádná vlákna"))
+                    Text("No threads yet")
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.5))
                         .frame(height: NotchModel.threadRowHeight)
@@ -729,20 +729,20 @@ private struct ThreadRow: View {
     private var detail: String {
         switch thread.state {
         case .waiting:
-            return model.alerts.first { $0.session == thread.session && $0.host == thread.host }?.message ?? L("Needs you", "Potřebuje tě")
-        case .working: return thread.prompt.isEmpty ? L("Working…", "Pracuje…") : thread.prompt
+            return model.alerts.first { $0.session == thread.session && $0.host == thread.host }?.message ?? "Needs you"
+        case .working: return thread.prompt.isEmpty ? "Working…" : thread.prompt
         // An idle thread: what it was last asked, or at least where it works.
-        case .done: return thread.prompt.isEmpty ? (thread.folder.isEmpty ? L("Idle", "Nečinné") : thread.folder) : thread.prompt
+        case .done: return thread.prompt.isEmpty ? (thread.folder.isEmpty ? "Idle" : thread.folder) : thread.prompt
         }
     }
 
     private var age: String {
         let seconds = Int(Date().timeIntervalSince(thread.updated))
-        if seconds < 60 { return L("now", "teď") }
+        if seconds < 60 { return "now" }
         // Numbers in the system format; Foundation's Czech short minute is "m", not "min".
-        if seconds < 3600 { let n = (seconds / 60).formatted(); return L("\(n)m", "\(n) min") }
+        if seconds < 3600 { let n = (seconds / 60).formatted(); return "\(n)m" }
         let n = (seconds / 3600).formatted()
-        return L("\(n)h", "\(n) h")
+        return "\(n)h"
     }
 
     @ViewBuilder private var icon: some View {

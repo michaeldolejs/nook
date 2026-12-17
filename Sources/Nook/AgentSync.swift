@@ -99,7 +99,7 @@ final class AgentSync {
                 guard let source = entry["source"] as? String else { return nil }
                 let created = Date(timeIntervalSince1970: entry["created"] as? Double ?? updated)
                 guard Date().timeIntervalSince(created) < Self.alertLifetime else { return nil }
-                var alert = AgentAlert(source: source, message: entry["message"] as? String ?? L("Needs you", "Potřebuje tě"),
+                var alert = AgentAlert(source: source, message: entry["message"] as? String ?? "Needs you",
                                        session: entry["session"] as? String ?? "")
                 alert.host = name
                 alert.created = created
