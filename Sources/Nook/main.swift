@@ -123,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshRecent()
         Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in self?.refreshRecent() }
         updater.start()
+        ReleaseCheck.start()
         updateMediaKeyTap()
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(agentNotified(_:)), name: AgentBridge.notification,

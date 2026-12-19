@@ -8,6 +8,8 @@ enum ProjectFolder {
     static let url: URL? = locate()
 
     private static func locate() -> URL? {
+        // A copy from GitHub Releases stands alone: no project folder, no rebuilds from source.
+        if ReleaseCheck.repo != nil { return nil }
         let fm = FileManager.default
         let built = (Bundle.main.object(forInfoDictionaryKey: "NookLogDirectory") as? String)
             .map { URL(fileURLWithPath: $0).deletingLastPathComponent() }
