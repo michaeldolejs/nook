@@ -200,8 +200,9 @@ private struct CollapsedContent: View {
             symbol(pluggedIn ? "bolt.fill" : "bolt.slash.fill", color: pluggedIn ? .green : .white)
         case .device:
             symbol("headphones")
-        case .done:
-            symbol("checkmark.circle.fill", color: .green)
+        case .done(let name):
+            // Done in the agent's colour: Claude orange, Codex blue.
+            symbol("checkmark.circle.fill", color: Color(nsColor: AgentIcon.color(name == "Codex" ? "codex" : "claude")))
         case nil:
             if !model.alerts.isEmpty {
                 // The other Mac's alert shows that Mac; this one's the sparkle.
@@ -229,7 +230,7 @@ private struct CollapsedContent: View {
                         }
                     }
             } else if model.workingCount > 0 {
-                WorkingSparkle()
+                AgentIcon(source: model.working("claude") > 0 ? "claude" : "codex", working: true)
             }
         }
     }
@@ -621,7 +622,8 @@ private struct PlayPauseBars: View {
 /// runs the pulse on its own, so it costs Nook nothing per frame.
 private struct WorkingSparkle: NSViewRepresentable {
     var symbol = "sparkle"
-    func makeNSView(context: Context) -> SparkleView { SparkleView(symbol: symbol) }
+    var color: NSColor = .systemOrange
+    func makeNSView(context: Context) -> SparkleView { SparkleView(symbol: symbol, color: color) }
     func updateNSView(_ view: SparkleView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: SparkleView, context: Context) -> CGSize? {
         CGSize(width: 14, height: 14)
@@ -631,11 +633,11 @@ private struct WorkingSparkle: NSViewRepresentable {
 final class SparkleView: NSView {
     private let icon = CALayer()
 
-    init(symbol: String) {
+    init(symbol: String, color: NSColor) {
         super.init(frame: .zero)
         wantsLayer = true
         let config = NSImage.SymbolConfiguration(pointSize: symbol == "sparkle" ? 12 : 10, weight: .semibold)
-            .applying(.init(paletteColors: [.systemOrange]))
+            .applying(.init(paletteColors: [color]))
         icon.contents = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(config)
         icon.contentsGravity = .resizeAspect
@@ -677,31 +679,33 @@ private struct AgentStatus: View {
                 AgentIcon(source: "codex", working: true)
             } else if codex > 0 {
                 AgentIcon(source: "codex", working: true)
-                count(codex)
+                count(codex, source: "codex")
             } else {
                 AgentIcon(source: "claude", working: claude > 0)
-                if claude > 0 { count(claude) }
+                if claude > 0 { count(claude, source: "claude") }
             }
         }
         .animation(.easeOut(duration: 0.2), value: claude + codex * 100)
     }
 
-    private func count(_ n: Int) -> some View {
+    private func count(_ n: Int, source: String) -> some View {
         Text("\(n)")
             .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color(nsColor: AgentIcon.color(source)))
     }
 }
 
-/// Claude's sparkle or Codex's mark; orange and breathing while at work.
+/// Claude's orange sparkle or Codex's blue mark, breathing while at work.
 private struct AgentIcon: View {
     let source: String
     let working: Bool
 
+    static func color(_ source: String) -> NSColor { source == "codex" ? .systemBlue : .systemOrange }
+
     var body: some View {
         let symbol = source == "codex" ? "chevron.left.forwardslash.chevron.right" : "sparkle"
         if working {
-            WorkingSparkle(symbol: symbol)
+            WorkingSparkle(symbol: symbol, color: Self.color(source))
         } else {
             Image(systemName: symbol)
                 .font(.system(size: source == "codex" ? 10 : 12, weight: .semibold))
@@ -778,7 +782,8 @@ private struct ThreadRow: View {
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange)
         case .done:
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(.green.opacity(0.8))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color(nsColor: AgentIcon.color(thread.source)).opacity(0.85))
         }
     }
 
