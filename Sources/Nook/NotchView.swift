@@ -726,28 +726,9 @@ private struct ThreadList: View {
                         .foregroundStyle(.white.opacity(0.5))
                         .frame(height: NotchModel.threadRowHeight)
                 }
-                // One list, Claude and Codex each under its own heading.
-                ForEach(["claude", "codex"], id: \.self) { source in
-                    let group = threads.filter { $0.source == source }
-                    if !group.isEmpty {
-                        HStack(spacing: 6) {
-                            AgentIcon(source: source, working: model.working(source) > 0)
-                            Text(AgentBridge.displayName(for: source))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.55))
-                            if model.working(source) > 0 {
-                                Text("\(model.working(source)) working")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.orange.opacity(0.85))
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: NotchModel.sectionHeight)
-                        ForEach(group) { thread in
-                            ThreadRow(model: model, thread: thread)
-                        }
-                    }
+                // One list: Claude and Codex together, newest first.
+                ForEach(threads) { thread in
+                    ThreadRow(model: model, thread: thread)
                 }
             }
         }
@@ -766,8 +747,7 @@ private struct ThreadRow: View {
 
     private var title: String {
         // The thread's own title reads best; the project folder stands in for it.
-        // The app's name is in the section heading above.
-        [thread.title.isEmpty ? thread.folder : thread.title, thread.host]
+        [thread.displayName, thread.title.isEmpty ? thread.folder : thread.title, thread.host]
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

@@ -107,22 +107,14 @@ final class NotchModel: ObservableObject {
             return thread
         }
         .sorted { ($0.state.rank, $1.updated) < ($1.state.rank, $0.updated) }
-        // Claude first, then Codex, each with its own recent threads.
-        return ["claude", "codex"].flatMap { source in
-            marked.filter { $0.source == source }.prefix(RecentThreads.limit)
-        }
+        return Array(marked.prefix(Self.threadLimit))
     }
 
     var workingCount: Int { threads.filter { $0.state == .working }.count }
     func working(_ source: String) -> Int { threads.filter { $0.source == source && $0.state == .working }.count }
-    /// Rows and section headers the thread list shows.
-    var threadListHeight: CGFloat {
-        let list = threads
-        let sections = CGFloat(Set(list.map(\.source)).count)
-        let content = sections * Self.sectionHeight + CGFloat(list.count) * Self.threadRowHeight
-        return max(Self.threadRowHeight, min(content, 6 * Self.threadRowHeight + Self.sectionHeight))
-    }
-    static let sectionHeight: CGFloat = 22
+    /// Claude and Codex threads together in one list; about six show at once.
+    static let threadLimit = 12
+    var threadListHeight: CGFloat { CGFloat(max(1, min(threads.count, 6))) * Self.threadRowHeight }
     /// Who is at work, for the label: "Claude", "Codex" or "Agents".
     var workingName: String {
         let sources = Set(threads.filter { $0.state == .working }.map(\.source))
