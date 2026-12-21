@@ -80,9 +80,9 @@ final class NotchModel: ObservableObject {
             if let known = merged[live.id] {
                 if thread.title.isEmpty { thread.title = known.title }
                 if thread.folder.isEmpty { thread.folder = known.folder }
-                // Claude's own record of a running turn is the surer sign; the
+                // The app's own record of a running turn is the surer sign; the
                 // hooks still tell what the thread was asked.
-                if known.source == "claude", known.updated >= thread.updated { thread.state = known.state }
+                if known.updated >= thread.updated { thread.state = known.state }
                 thread.updated = max(thread.updated, known.updated)
             }
             merged[live.id] = thread
@@ -107,10 +107,22 @@ final class NotchModel: ObservableObject {
             return thread
         }
         .sorted { ($0.state.rank, $1.updated) < ($1.state.rank, $0.updated) }
-        return Array(marked.prefix(RecentThreads.limit))
+        // Claude first, then Codex, each with its own recent threads.
+        return ["claude", "codex"].flatMap { source in
+            marked.filter { $0.source == source }.prefix(RecentThreads.limit)
+        }
     }
 
     var workingCount: Int { threads.filter { $0.state == .working }.count }
+    func working(_ source: String) -> Int { threads.filter { $0.source == source && $0.state == .working }.count }
+    /// Rows and section headers the thread list shows.
+    var threadListHeight: CGFloat {
+        let list = threads
+        let sections = CGFloat(Set(list.map(\.source)).count)
+        let content = sections * Self.sectionHeight + CGFloat(list.count) * Self.threadRowHeight
+        return max(Self.threadRowHeight, min(content, 6 * Self.threadRowHeight + Self.sectionHeight))
+    }
+    static let sectionHeight: CGFloat = 22
     /// Who is at work, for the label: "Claude", "Codex" or "Agents".
     var workingName: String {
         let sources = Set(threads.filter { $0.state == .working }.map(\.source))
@@ -133,9 +145,8 @@ final class NotchModel: ObservableObject {
 
     var expandedSize: CGSize {
         if panel == .agents {
-            // Six rows show at once; the rest scroll.
-            let rows = CGFloat(max(1, min(threads.count, 6)))
-            return CGSize(width: Self.expandedWidth, height: topInset + 8 + rows * Self.threadRowHeight + 10)
+            // About six rows show at once; the rest scroll.
+            return CGSize(width: Self.expandedWidth, height: topInset + 8 + threadListHeight + 10)
         }
         return CGSize(width: Self.expandedWidth,
                height: topInset + (hasPhysicalNotch ? 100 : 110) + (alerts.isEmpty ? 0 : Self.alertRowHeight))

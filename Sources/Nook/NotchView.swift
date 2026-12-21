@@ -286,7 +286,7 @@ private struct CollapsedContent: View {
                 // With Claude or Codex open the right side shows the agents;
                 // otherwise the waveform.
                 if model.agentAppRunning {
-                    AgentStatus(working: model.workingCount, threads: model.workingCount)
+                    AgentStatus(model: model)
                 } else {
                     PlayPauseBars(media: media)
                         .frame(width: 16, height: 12)
@@ -620,7 +620,8 @@ private struct PlayPauseBars: View {
 /// An orange sparkle that slowly breathes while an agent works. Core Animation
 /// runs the pulse on its own, so it costs Nook nothing per frame.
 private struct WorkingSparkle: NSViewRepresentable {
-    func makeNSView(context: Context) -> SparkleView { SparkleView() }
+    var symbol = "sparkle"
+    func makeNSView(context: Context) -> SparkleView { SparkleView(symbol: symbol) }
     func updateNSView(_ view: SparkleView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: SparkleView, context: Context) -> CGSize? {
         CGSize(width: 14, height: 14)
@@ -630,12 +631,12 @@ private struct WorkingSparkle: NSViewRepresentable {
 final class SparkleView: NSView {
     private let icon = CALayer()
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(symbol: String) {
+        super.init(frame: .zero)
         wantsLayer = true
-        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        let config = NSImage.SymbolConfiguration(pointSize: symbol == "sparkle" ? 12 : 10, weight: .semibold)
             .applying(.init(paletteColors: [.systemOrange]))
-        icon.contents = NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil)?
+        icon.contents = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(config)
         icon.contentsGravity = .resizeAspect
         layer?.addSublayer(icon)
@@ -664,25 +665,48 @@ final class SparkleView: NSView {
 /// Agent status beside the music: a breathing orange sparkle while an
 /// agent works (faint when all is quiet) and how many threads there are.
 private struct AgentStatus: View {
-    let working: Int
-    let threads: Int
+    @ObservedObject var model: NotchModel
 
     var body: some View {
+        let claude = model.working("claude"), codex = model.working("codex")
         HStack(spacing: 3) {
-            if working > 0 {
-                WorkingSparkle()
+            // Both at work: both icons, no room for counts. One at work: its
+            // icon and how many threads. Nothing: Claude's faint sparkle.
+            if claude > 0 && codex > 0 {
+                AgentIcon(source: "claude", working: true)
+                AgentIcon(source: "codex", working: true)
+            } else if codex > 0 {
+                AgentIcon(source: "codex", working: true)
+                count(codex)
             } else {
-                Image(systemName: "sparkle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.3))
-            }
-            if threads > 0 {
-                Text("\(threads)")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(working > 0 ? Color.orange : Color.white.opacity(0.5))
+                AgentIcon(source: "claude", working: claude > 0)
+                if claude > 0 { count(claude) }
             }
         }
-        .animation(.easeOut(duration: 0.2), value: working)
+        .animation(.easeOut(duration: 0.2), value: claude + codex * 100)
+    }
+
+    private func count(_ n: Int) -> some View {
+        Text("\(n)")
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.orange)
+    }
+}
+
+/// Claude's sparkle or Codex's mark; orange and breathing while at work.
+private struct AgentIcon: View {
+    let source: String
+    let working: Bool
+
+    var body: some View {
+        let symbol = source == "codex" ? "chevron.left.forwardslash.chevron.right" : "sparkle"
+        if working {
+            WorkingSparkle(symbol: symbol)
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: source == "codex" ? 10 : 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.3))
+        }
     }
 }
 
@@ -702,12 +726,32 @@ private struct ThreadList: View {
                         .foregroundStyle(.white.opacity(0.5))
                         .frame(height: NotchModel.threadRowHeight)
                 }
-                ForEach(threads) { thread in
-                    ThreadRow(model: model, thread: thread)
+                // One list, Claude and Codex each under its own heading.
+                ForEach(["claude", "codex"], id: \.self) { source in
+                    let group = threads.filter { $0.source == source }
+                    if !group.isEmpty {
+                        HStack(spacing: 6) {
+                            AgentIcon(source: source, working: model.working(source) > 0)
+                            Text(AgentBridge.displayName(for: source))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.55))
+                            if model.working(source) > 0 {
+                                Text("\(model.working(source)) working")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.orange.opacity(0.85))
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: NotchModel.sectionHeight)
+                        ForEach(group) { thread in
+                            ThreadRow(model: model, thread: thread)
+                        }
+                    }
                 }
             }
         }
-        .frame(height: CGFloat(max(1, min(threads.count, 6))) * NotchModel.threadRowHeight)
+        .frame(height: model.threadListHeight)
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .padding(.top, model.topInset + 8)
         .padding(.horizontal, model.hasPhysicalNotch ? 14 : 12)
@@ -722,7 +766,8 @@ private struct ThreadRow: View {
 
     private var title: String {
         // The thread's own title reads best; the project folder stands in for it.
-        [thread.displayName, thread.title.isEmpty ? thread.folder : thread.title, thread.host]
+        // The app's name is in the section heading above.
+        [thread.title.isEmpty ? thread.folder : thread.title, thread.host]
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -747,7 +792,7 @@ private struct ThreadRow: View {
 
     @ViewBuilder private var icon: some View {
         switch thread.state {
-        case .working: WorkingSparkle()
+        case .working: AgentIcon(source: thread.source, working: true)
         case .waiting:
             Image(systemName: "exclamationmark.circle.fill")
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange)

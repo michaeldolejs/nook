@@ -1,14 +1,16 @@
 import Foundation
+import SQLite3
 
 /// The most recent Claude and Codex threads, read from the apps' own records:
-/// Claude keeps one file per Code session, Codex an index of thread names.
+/// Claude keeps one file per Code session, Codex a database of threads.
 /// Read in the background, newest files first, so it stays cheap.
 enum RecentThreads {
     static let limit = 10
 
     static func load() -> [AgentSession] {
-        let all = claude() + codex()
-        return Array(all.sorted { $0.updated > $1.updated }.prefix(limit))
+        // Each app keeps its own share of the list.
+        Array(claude().sorted { $0.updated > $1.updated }.prefix(limit))
+            + Array(codex().sorted { $0.updated > $1.updated }.prefix(limit))
     }
 
     private static func claude() -> [AgentSession] {
@@ -58,39 +60,45 @@ enum RecentThreads {
                             title: record["title"] as? String ?? "", state: busy ? .working : .done, updated: activity)
     }
 
+    /// Codex keeps its threads in a database; Nook reads it read-only. A
+    /// thread works while its log's last turn has started and not yet ended.
     private static func codex() -> [AgentSession] {
-        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/session_index.jsonl")
-        // The index changes only when Codex renames or updates a thread.
-        let stamp = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-        lock.lock()
-        if let stamp, stamp == codexStamp { let cached = codexCache; lock.unlock(); return cached }
-        lock.unlock()
-        let threads = readCodex(url)
-        lock.lock(); codexStamp = stamp; codexCache = threads; lock.unlock()
+        let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/state_5.sqlite").path
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 200)
+        let sql = """
+            SELECT id, COALESCE(NULLIF(name, ''), title), cwd, updated_at_ms, rollout_path FROM threads
+            WHERE archived = 0 AND thread_source = 'user' ORDER BY recency_at_ms DESC LIMIT \(limit)
+            """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(statement) }
+        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
+        var threads: [AgentSession] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let updated = Date(timeIntervalSince1970: Double(sqlite3_column_int64(statement, 3)) / 1000)
+            let cwd = text(2)
+            let busy = Date().timeIntervalSince(updated) < 15 * 60 && turnOpen(log: text(4))
+            threads.append(AgentSession(source: "codex", session: text(0),
+                                        folder: cwd.isEmpty ? "" : URL(fileURLWithPath: cwd).lastPathComponent,
+                                        title: text(1), state: busy ? .working : .done, updated: updated))
+        }
         return threads
     }
 
-    private static var codexStamp: Date?
-    private static var codexCache: [AgentSession] = []
-
-    private static func readCodex(_ url: URL) -> [AgentSession] {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+    /// Whether the last turn in a Codex log started and has not finished.
+    private static func turnOpen(log path: String) -> Bool {
+        guard !path.isEmpty, let handle = FileHandle(forReadingAtPath: path) else { return false }
         defer { try? handle.close() }
-        // Only the tail: the index grows by a line per rename or update.
         let size = (try? handle.seekToEnd()) ?? 0
-        try? handle.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
-        let text = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var latest: [String: AgentSession] = [:]
-        for line in text.split(separator: "\n") {
-            guard let json = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
-                  let id = json["id"] as? String,
-                  let date = (json["updated_at"] as? String).flatMap(parser.date) else { continue }
-            if let known = latest[id], known.updated >= date { continue }
-            latest[id] = AgentSession(source: "codex", session: id, title: json["thread_name"] as? String ?? "",
-                                      state: .done, updated: date)
-        }
-        return Array(latest.values)
+        try? handle.seek(toOffset: size > 262_144 ? size - 262_144 : 0)
+        let tail = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+        let started = tail.range(of: "\"type\":\"task_started\"", options: .backwards)?.lowerBound
+        let ended = [tail.range(of: "\"type\":\"task_complete\"", options: .backwards)?.lowerBound,
+                     tail.range(of: "\"type\":\"turn_aborted\"", options: .backwards)?.lowerBound].compactMap { $0 }.max()
+        guard let started else { return false }
+        return ended.map { started > $0 } ?? true
     }
 }
