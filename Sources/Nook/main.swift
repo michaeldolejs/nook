@@ -344,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        sync.publish(alerts: [], threads: [])
+        sync.publish(alerts: [], threads: [], force: true)
         sync.flush()
     }
 

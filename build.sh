@@ -60,7 +60,7 @@ if [[ -n "$RELEASE_VERSION" ]]; then
   echo "Done: dist/Nook-$VERSION.dmg"
   exit 0
 fi
-# Logs go into the project folder so they sync between Macs.
+# Tells Nook where the project folder is (see ProjectFolder.swift); its own log stays in ~/Library/Logs/Nook.
 /usr/libexec/PlistBuddy -c "Set :NookLogDirectory $PWD/logs" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 echo "Done: $APP"

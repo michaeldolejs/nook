@@ -132,19 +132,25 @@ enum AgentBridge {
         }
     }
 
-    /// Hook calls and capture events go to `logs/nook-<Mac>.log` in the project
-    /// folder (set at build time), so a log from either Mac can be read on the other.
+    /// Past this size the log moves to `nook.old.log` and a new one starts.
+    private static let logLimit: UInt64 = 2_000_000
+
+    /// Hook calls and capture events go to `~/Library/Logs/Nook/nook.log`. Not into
+    /// the project folder: Dropbox would upload the whole file after every line.
     static func log(_ line: String) {
-        let fallback = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Nook")
-        let dir = ProjectFolder.url?.appendingPathComponent("logs") ?? fallback
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Nook")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let host = Host.current().localizedName?.replacingOccurrences(of: " ", with: "-") ?? "Mac"
-        let file = dir.appendingPathComponent("nook-\(host).log")
+        let file = dir.appendingPathComponent("nook.log")
         let entry = "\(ISO8601DateFormatter().string(from: Date()))  \(line)\n"
         if let handle = try? FileHandle(forWritingTo: file) {
-            handle.seekToEndOfFile()
+            let size = handle.seekToEndOfFile()
             handle.write(Data(entry.utf8))
             try? handle.close()
+            if size > logLimit {
+                let old = dir.appendingPathComponent("nook.old.log")
+                try? FileManager.default.removeItem(at: old)
+                try? FileManager.default.moveItem(at: file, to: old)
+            }
         } else {
             try? Data(entry.utf8).write(to: file)
         }

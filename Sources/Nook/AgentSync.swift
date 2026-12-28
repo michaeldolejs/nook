@@ -1,7 +1,7 @@
 import Foundation
 
 /// Shares agent alerts and busy sessions between Macs through the synced
-/// project folder (`state/agents-<Mac>.json`, next to `logs/`). Each Mac writes
+/// project folder (`state/agents-<Mac>.json`). Each Mac writes
 /// only its own file and reads the others, so Dropbox never has to merge.
 final class AgentSync {
     /// Alerts and the number of busy sessions on another Mac.
@@ -11,6 +11,7 @@ final class AgentSync {
     private let host = AgentSync.shortName(Host.current().localizedName ?? "Mac")
     private var timer: Timer?
     private var lastWritten = Data()
+    private var lastAlerts = Set<[String]>()
     private var lastWriteDate = Date.distantPast
     private var knownHosts = Set<String>()
     /// Files in Dropbox can be slow to read: all file work happens here, off
@@ -20,6 +21,12 @@ final class AgentSync {
 
     /// A Mac that has not written for this long is asleep or off.
     private static let staleAfter: TimeInterval = 15 * 60
+    /// Every write is a Dropbox upload, so writes are spaced out: a changed alert
+    /// goes out almost at once, thread changes wait, and unchanged state is
+    /// repeated only often enough to stay well under `staleAfter`.
+    private static let alertInterval: TimeInterval = 15
+    private static let threadInterval: TimeInterval = 2 * 60
+    private static let heartbeat: TimeInterval = 5 * 60
     /// Even a live Mac's alert stops counting after a while.
     private static let alertLifetime: TimeInterval = 6 * 3600
 
@@ -34,9 +41,10 @@ final class AgentSync {
         queue.async { [weak self] in self?.read() }
     }
 
-    /// Writes this Mac's state. Unchanged state is rewritten once a minute as
-    /// a heartbeat, so the other Mac can tell this one is still awake.
-    func publish(alerts: [AgentAlert], threads: [AgentSession]) {
+    /// Writes this Mac's state when it is due (see the intervals above). A change
+    /// that comes too early is picked up by a later call; the app calls this
+    /// every 15 seconds. `force` writes any change right away, for quitting.
+    func publish(alerts: [AgentAlert], threads: [AgentSession], force: Bool = false) {
         guard let directory else { return }
         let enabled = Prefs.bool(Prefs.shareAcrossMacs)
         let entries = enabled ? alerts.filter { $0.host.isEmpty }.map {
@@ -49,7 +57,15 @@ final class AgentSync {
         } : []
         let body: [String: Any] = ["alerts": entries, "threads": shared]
         guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else { return }
-        guard data != lastWritten || Date().timeIntervalSince(lastWriteDate) > 60 else { return }
+        let alertKeys = Set(enabled ? alerts.filter { $0.host.isEmpty }.map { [$0.source, $0.session, $0.message] } : [])
+        if data == lastWritten {
+            // With nothing to share the file may go stale: the other Mac shows nothing either way.
+            guard !(entries.isEmpty && shared.isEmpty) else { return }
+            guard Date().timeIntervalSince(lastWriteDate) > Self.heartbeat else { return }
+        } else if !force {
+            let interval = alertKeys != lastAlerts ? Self.alertInterval : Self.threadInterval
+            guard Date().timeIntervalSince(lastWriteDate) > interval else { return }
+        }
         var stamped = body
         stamped["updated"] = Date().timeIntervalSince1970
         guard let out = try? JSONSerialization.data(withJSONObject: stamped, options: [.sortedKeys]) else { return }
@@ -59,6 +75,7 @@ final class AgentSync {
             try? out.write(to: target, options: .atomic)
         }
         lastWritten = data
+        lastAlerts = alertKeys
         lastWriteDate = Date()
     }
 
