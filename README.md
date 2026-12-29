@@ -29,3 +29,7 @@ Requires macOS 14 or later and Apple's Command Line Tools (no Xcode needed).
 This builds `~/Applications/Nook.app` and starts it. To connect Claude Code and Codex, run `python3 hooks/install.py` once; see [hooks/README.md](hooks/README.md).
 
 When the sources change (for example, synced from another Mac), Nook rebuilds and restarts itself.
+
+## Contact
+
+Questions or problems: [michael.dolejs@me.com](mailto:michael.dolejs@me.com)
