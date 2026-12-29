@@ -1,12 +1,12 @@
 # Nook hooks for Claude and Codex
 
 Nook shows an alert in the notch when an agent needs you. The agents report in
-through the Nook binary itself:
+through the Nook binary itself (in `~/Applications` if you built it from source):
 
-    ~/Applications/Nook.app/Contents/MacOS/Nook --hook claude        # JSON on stdin
-    ~/Applications/Nook.app/Contents/MacOS/Nook --hook codex '{…}'   # JSON as argument
-    ~/Applications/Nook.app/Contents/MacOS/Nook --notify claude "Any text"
-    ~/Applications/Nook.app/Contents/MacOS/Nook --clear claude       # resolved
+    /Applications/Nook.app/Contents/MacOS/Nook --hook claude        # JSON on stdin
+    /Applications/Nook.app/Contents/MacOS/Nook --hook codex '{…}'   # JSON as argument
+    /Applications/Nook.app/Contents/MacOS/Nook --notify claude "Any text"
+    /Applications/Nook.app/Contents/MacOS/Nook --clear claude       # resolved
 
 `python3 hooks/install.py` wires both up and backs up the config files first:
 

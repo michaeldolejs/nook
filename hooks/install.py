@@ -4,31 +4,20 @@
 Claude: adds alert and clear hooks to ~/.claude/settings.json.
 Codex:  wraps the existing `notify` command in ~/.codex/config.toml so both run.
 """
-import json, os, re, shutil, time
+import json, os, re, shutil, sys, time
 
 home = os.path.expanduser("~")
-nook = f"{home}/Applications/Nook.app/Contents/MacOS/Nook"
+# A build from source lives in ~/Applications, a downloaded copy usually in /Applications.
+places = [f"{home}/Applications", "/Applications"]
+nook = next((p for p in (f"{d}/Nook.app/Contents/MacOS/Nook" for d in places) if os.path.exists(p)), None)
+if nook is None:
+    sys.exit("Nook.app not found. Move it into Applications first, then run this again.")
 wrapper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "codex-notify.sh")
 stamp = time.strftime("%Y%m%d-%H%M%S")
 
-# The projects folder in Dropbox was renamed; other tools in the same folder
-# (the limit-meter status line, for one) keep working once paths follow it.
-RENAMED = {"___VIBE-PROJECTS": "___CODING-PROJECTS"}
-for path in (f"{home}/.claude/settings.json", f"{home}/.codex/config.toml"):
-    if not os.path.exists(path):
-        continue
-    text = open(path).read()
-    fixed = text
-    for old, new in RENAMED.items():
-        fixed = fixed.replace(old, new)
-    if fixed != text:
-        shutil.copy(path, f"{path}.bak-{stamp}")
-        open(path, "w").write(fixed)
-        print("Paths updated in", path)
-
 # Claude Code
 path = f"{home}/.claude/settings.json"
-settings = json.load(open(path))
+settings = json.load(open(path)) if os.path.exists(path) else {}
 # The first three raise the alert (permission prompts, questions, plans, idle
 # waiting); the last two mean Claude is moving again and clear it.
 alert, clear = f'"{nook}" --hook claude', f'"{nook}" --clear claude'
@@ -48,7 +37,9 @@ missing = [
 if not missing:
     print("Claude: already connected")
 else:
-    shutil.copy(path, f"{path}.bak-{stamp}")
+    if os.path.exists(path):
+        shutil.copy(path, f"{path}.bak-{stamp}")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     for event, matcher, command in missing:
         entry = {"hooks": [{"type": "command", "command": command}]}
         if matcher:

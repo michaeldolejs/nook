@@ -4,3 +4,5 @@ logs/
 inspo/
 state/
 dist/
+# Local working notes
+CLAUDE.md

@@ -7,6 +7,7 @@
 # While Nook is running it shows the alert; when Nook is not running, this script
 # posts a regular macOS notification instead, so nothing gets lost.
 NOOK="$HOME/Applications/Nook.app/Contents/MacOS/Nook"
+[[ -x "$NOOK" ]] || NOOK="/Applications/Nook.app/Contents/MacOS/Nook"
 json="${@[-1]}"
 
 if pgrep -xq Nook && [[ -x "$NOOK" ]]; then
