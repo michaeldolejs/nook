@@ -1,9 +1,9 @@
 import Foundation
 
-/// The Nook project folder in Dropbox (sources, logs, shared state). The path is
+/// The Nook project folder (sources, logs, shared state). The path is
 /// set at build time; if that folder was renamed or moved since, Nook finds
-/// its sources again one level down in Dropbox, so it never writes into a
-/// folder that no longer exists (which Dropbox would bring back to life).
+/// its sources again one level down in the synced folder, so it never writes into a
+/// folder that no longer exists (which cloud sync would bring back to life).
 enum ProjectFolder {
     static let url: URL? = locate()
 

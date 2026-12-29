@@ -136,7 +136,7 @@ enum AgentBridge {
     private static let logLimit: UInt64 = 2_000_000
 
     /// Hook calls and capture events go to `~/Library/Logs/Nook/nook.log`. Not into
-    /// the project folder: Dropbox would upload the whole file after every line.
+    /// the project folder: cloud sync would upload the whole file after every line.
     static func log(_ line: String) {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Nook")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

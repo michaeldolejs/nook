@@ -246,7 +246,10 @@ struct SettingsView: View {
                 Toggle("Show when Claude or Codex needs something", isOn: $showAgents)
                 Toggle("Briefly show when they finish", isOn: $showAgentDone)
                 Toggle("Show while they are working", isOn: $showWorking)
-                Toggle("Share alerts with my other Mac (via Dropbox)", isOn: $shareAcrossMacs)
+                // Sharing goes through the project folder, which a downloaded copy does not have.
+                if ProjectFolder.url != nil {
+                    Toggle("Share alerts between Macs through the project folder", isOn: $shareAcrossMacs)
+                }
                 Toggle("Play sound", isOn: $agentSound)
             } footer: {
                 Text("An alert takes the place of music in the notch and stays until it is resolved: the agent carries on, you click the alert, or you dismiss it. Alerts are sent by hooks, see hooks/README.md in the project folder.")

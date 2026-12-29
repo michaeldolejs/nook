@@ -2,7 +2,7 @@ import Foundation
 
 /// Shares agent alerts and busy sessions between Macs through the synced
 /// project folder (`state/agents-<Mac>.json`). Each Mac writes
-/// only its own file and reads the others, so Dropbox never has to merge.
+/// only its own file and reads the others, so cloud sync never has to merge.
 final class AgentSync {
     /// Alerts and the number of busy sessions on another Mac.
     var onRemote: ((_ host: String, _ alerts: [AgentAlert], _ threads: [AgentSession]) -> Void)?
@@ -14,14 +14,14 @@ final class AgentSync {
     private var lastAlerts = Set<[String]>()
     private var lastWriteDate = Date.distantPast
     private var knownHosts = Set<String>()
-    /// Files in Dropbox can be slow to read: all file work happens here, off
+    /// Files in a synced folder can be slow to read: all file work happens here, off
     /// the main thread, and a file is read again only once it changed.
     private let queue = DispatchQueue(label: "nook.agent-sync", qos: .utility)
     private var cached: [URL: (Date, Data)] = [:]
 
     /// A Mac that has not written for this long is asleep or off.
     private static let staleAfter: TimeInterval = 15 * 60
-    /// Every write is a Dropbox upload, so writes are spaced out: a changed alert
+    /// Every write is an upload, so writes are spaced out: a changed alert
     /// goes out almost at once, thread changes wait, and unchanged state is
     /// repeated only often enough to stay well under `staleAfter`.
     private static let alertInterval: TimeInterval = 15
@@ -141,7 +141,7 @@ final class AgentSync {
         directory!.appendingPathComponent("agents-\(host).json")
     }
 
-    /// "Michael’s Mac Studio" → "Mac Studio", "MichDol's MacBook Air" → "MacBook Air".
+    /// "Anna’s Mac Studio" → "Mac Studio", "Anna's MacBook Air" → "MacBook Air".
     static func shortName(_ name: String) -> String {
         for mark in ["’s ", "'s "] {
             if let range = name.range(of: mark) { return String(name[range.upperBound...]) }

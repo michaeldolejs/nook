@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keeps both Macs on the same Nook. The sources live in Dropbox, so a change
+/// Keeps Nook in step with its sources. They can live in a synced folder, so a change
 /// made on one Mac arrives on the other; once the synced files have settled,
 /// Nook rebuilds and restarts itself through `tools/launch.sh`. A failed build
 /// leaves the running copy alone and is not retried until the sources change again.
@@ -8,7 +8,7 @@ final class AutoUpdater {
     private let project: URL?
     private var timer: Timer?
     private var attempted: Date?
-    /// Dropbox writes files one by one; wait until it has been quiet this long.
+    /// Cloud sync writes files one by one; wait until it has been quiet this long.
     private static let settle: TimeInterval = 30
 
     init() {

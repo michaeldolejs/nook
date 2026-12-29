@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds Nook.app into ~/Applications. The build cache lives outside Dropbox.
+# Builds Nook.app into ~/Applications. The build cache lives outside synced folders.
 # Release mode (GitHub Actions): RELEASE_VERSION=1.2 GITHUB_REPO=owner/repo ./build.sh
 #   builds a universal app into dist/ and packs dist/Nook-<version>.dmg; installs nothing.
 set -e
