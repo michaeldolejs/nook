@@ -20,5 +20,5 @@ through the Nook binary itself:
   the original command. Codex only reports "turn finished", so its alert
   clears when you switch to the Codex app, click the alert or dismiss it.
 
-Run it once on each Mac. The Codex wrapper path points into this folder, so the
+The Codex wrapper path points into this folder, so the
 folder has to stay where it is.
