@@ -25,12 +25,27 @@ enum Prefs {
     static let volumeDuration = "volumeDuration"
     static let showBattery = "showBattery"
     static let showDevice = "showDevice"
-    static let noticeDuration = "noticeDuration"
+    static let deviceDuration = "deviceDuration"
+    static let batteryDuration = "batteryDuration"
+    static let showLowBattery = "showLowBattery"
+    static let lowBatteryLevel = "lowBatteryLevel"
+    static let lowBatterySound = "lowBatterySound"
+    static let showCharged = "showCharged"
+    static let chargedLevel = "chargedLevel"
+    static let trackDuration = "trackDuration"
+    static let animateWaveform = "animateWaveform"
     static let showAgents = "showAgents"
     static let agentSound = "agentSound"
     static let showAgentDone = "showAgentDone"
     static let showWorking = "showWorking"
     static let shareAcrossMacs = "shareAcrossMacs"
+    static let followClaude = "followClaude"
+    static let followCodex = "followCodex"
+    static let threadLimit = "threadLimit"
+    static let doneDuration = "doneDuration"
+    static let doneSound = "doneSound"
+    static let agentSoundName = "agentSoundName"
+    static let animateAgents = "animateAgents"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -56,14 +71,32 @@ enum Prefs {
             volumeDuration: 1.0,
             showBattery: true,
             showDevice: true,
-            noticeDuration: 3.0,
+            deviceDuration: 3.0,
+            batteryDuration: 3.0,
+            showLowBattery: true,
+            lowBatteryLevel: 20.0,
+            lowBatterySound: false,
+            showCharged: true,
+            chargedLevel: 100.0,
+            trackDuration: 3.0,
+            animateWaveform: true,
             showAgents: true,
             agentSound: false,
             showAgentDone: true,
             showWorking: true,
             shareAcrossMacs: true,
+            followClaude: true,
+            followCodex: true,
+            threadLimit: 12.0,
+            doneDuration: 3.0,
+            doneSound: false,
+            agentSoundName: "Glass",
+            animateAgents: true,
         ])
     }
+
+    /// Whether the user wants to see this agent ("claude" or "codex") at all.
+    static func follows(_ source: String) -> Bool { bool(source == "codex" ? followCodex : followClaude) }
 
     static func bool(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
     static func double(_ key: String) -> Double { UserDefaults.standard.double(forKey: key) }

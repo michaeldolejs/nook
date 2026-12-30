@@ -5,7 +5,8 @@ import SQLite3
 /// Claude keeps one file per Code session, Codex a database of threads.
 /// Read in the background, newest files first, so it stays cheap.
 enum RecentThreads {
-    static let limit = 10
+    /// Per app; matches the longest list the settings allow.
+    static let limit = 20
 
     static func load() -> [AgentSession] {
         // Each app keeps its own share of the list.

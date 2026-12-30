@@ -30,12 +30,24 @@ enum Debug {
     static let startExpanded = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] != nil
     /// NOOK_DEBUG_EXPANDED=agents opens the thread list instead of the player.
     static let startWithThreads = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] == "agents"
+    /// NOOK_DEBUG_SETTINGS=Battery opens the settings window on that pane.
+    static let settingsPane = ProcessInfo.processInfo.environment["NOOK_DEBUG_SETTINGS"].flatMap(SettingsView.Pane.init)
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = NotchModel()
     private let media = MediaController()
     private let battery = BatteryMonitor()
+    private lazy var settingsState: SettingsState = {
+        let state = SettingsState()
+        if let pane = Debug.settingsPane { state.pane = pane }
+        // The test buttons skip the on/off switches, so they always show something.
+        state.testBattery = { [weak self] event in
+            guard let self else { return }
+            self.model.show(.battery(level: self.battery.level, event))
+        }
+        return state
+    }()
     private let volume = VolumeMonitor()
     private let capture = CaptureWatcher()
     private let mediaKeys = MediaKeyTap()
@@ -67,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         model.panel = Debug.startWithThreads ? .agents : .player
         model.expanded = Debug.startExpanded
+        if Debug.settingsPane != nil { DispatchQueue.main.async { self.openSettings() } }
 
         media.start()
         battery.start()
@@ -80,10 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard Prefs.bool(Prefs.showDevice) else { return }
             self?.model.show(.device(name))
         }
-        battery.onPlugChange = { [weak self] level, pluggedIn in
-            guard Prefs.bool(Prefs.showBattery) else { return }
-            self?.model.show(.charging(level: level, pluggedIn: pluggedIn))
-        }
+        battery.onEvent = { [weak self] level, event in self?.batteryChanged(level, event) }
         capture.onChange = { [weak self] _ in self?.updatePanelVisibility() }
         // Mission Control has no notification; its full-screen shield window
         // (WindowManager, layer 19) gives it away. Window names would need the
@@ -107,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         sync.onRemote = { [weak self] host, alerts, threads in
             guard let self else { return }
-            self.model.setRemote(Prefs.bool(Prefs.showAgents) ? alerts : [], from: host)
+            self.model.setRemote(Prefs.bool(Prefs.showAgents) ? alerts.filter { Prefs.follows($0.source) } : [], from: host)
             if self.model.remoteSessions[host] ?? [] != threads { self.model.remoteSessions[host] = threads }
         }
         model.$alerts.combineLatest(model.$sessions, model.$recent)
@@ -219,8 +229,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDockIcon()
         applySharingType()
         layout()
+        model.alerts.removeAll { !Prefs.follows($0.source) }
+        updateAgentApps()
+        // The thread list and widths read their settings directly.
+        model.objectWillChange.send()
         if !Prefs.bool(Prefs.showMedia) { updateMediaVisibility(playing: false) }
         else if media.isPlaying { setMediaVisible(true) }
+    }
+
+    private func batteryChanged(_ level: Int, _ event: BatteryEvent) {
+        switch event {
+        case .connected, .disconnected: guard Prefs.bool(Prefs.showBattery) else { return }
+        case .low: guard Prefs.bool(Prefs.showLowBattery) else { return }
+        case .charged: guard Prefs.bool(Prefs.showCharged) else { return }
+        }
+        model.show(.battery(level: level, event))
+        if event == .low, Prefs.bool(Prefs.lowBatterySound) { NSSound(named: "Basso")?.play() }
     }
 
     /// Beside a real notch the collapsed view has no room for the song, so a
@@ -231,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               model.alerts.isEmpty, !model.expanded else { return }
         peekWork?.cancel()
         model.peekTitle = title
-        peekWork = schedule(after: max(1, Prefs.double(Prefs.noticeDuration))) { [weak self] in
+        peekWork = schedule(after: max(1, Prefs.double(Prefs.trackDuration))) { [weak self] in
             self?.peekWork = nil
             self?.model.peekTitle = nil
         }
@@ -323,7 +347,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Whether Claude or Codex is open.
     @objc private func updateAgentApps() {
-        let ids: Set<String> = ["com.anthropic.claudefordesktop", "com.openai.codex"]
+        var ids = Set<String>()
+        if Prefs.follows("claude") { ids.insert("com.anthropic.claudefordesktop") }
+        if Prefs.follows("codex") { ids.insert("com.openai.codex") }
         let running = NSWorkspace.shared.runningApplications.contains { ids.contains($0.bundleIdentifier ?? "") }
         if model.agentAppRunning != running { model.agentAppRunning = running }
     }
@@ -352,10 +378,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func agentFinished(_ note: Notification) {
         guard let source = note.userInfo?["source"] as? String else { return }
         noteThread(note, state: .done)
-        guard Prefs.bool(Prefs.showAgents), Prefs.bool(Prefs.showAgentDone), model.alerts.isEmpty else { return }
+        guard Prefs.follows(source), Prefs.bool(Prefs.showAgents), Prefs.bool(Prefs.showAgentDone), model.alerts.isEmpty else { return }
         let session = note.userInfo?["session"] as? String ?? ""
         model.doneThread = model.localThreads.first { $0.source == source && $0.session == session }?.title ?? ""
         model.show(.done(AgentBridge.displayName(for: source)))
+        if Prefs.bool(Prefs.doneSound) { playAgentSound() }
     }
 
     @objc private func agentCleared(_ note: Notification) {
@@ -377,10 +404,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func agentNotified(_ note: Notification) {
         noteThread(note, state: .waiting)
-        guard Prefs.bool(Prefs.showAgents), let alert = AgentBridge.alert(from: note) else { return }
+        guard Prefs.bool(Prefs.showAgents), let alert = AgentBridge.alert(from: note),
+              Prefs.follows(alert.source) else { return }
         model.add(alert)
-        if Prefs.bool(Prefs.agentSound) { NSSound(named: "Glass")?.play() }
+        if Prefs.bool(Prefs.agentSound) { playAgentSound() }
     }
+
+    private func playAgentSound() { NSSound(named: Prefs.string(Prefs.agentSoundName))?.play() }
 
     // MARK: Mouse
 
@@ -522,7 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         if settingsWindow == nil {
             // The content runs under the transparent title bar, so drop the safe area.
-            let hosting = NSHostingView(rootView: SettingsView(state: SettingsState()))
+            let hosting = NSHostingView(rootView: SettingsView(state: settingsState, battery: battery))
             hosting.safeAreaRegions = []
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 680, height: 500),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)

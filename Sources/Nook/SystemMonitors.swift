@@ -119,7 +119,7 @@ final class BatteryMonitor: ObservableObject {
     @Published var isPluggedIn = false
     @Published var isCharging = false
 
-    var onPlugChange: ((Int, Bool) -> Void)?
+    var onEvent: ((Int, BatteryEvent) -> Void)?
     private var runLoopSource: CFRunLoopSource?
 
     func start() {
@@ -145,12 +145,22 @@ final class BatteryMonitor: ObservableObject {
             let plugged = info[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             let wasPlugged = isPluggedIn
             let hadBattery = hasBattery
+            let before = level
 
             hasBattery = true
             level = maximum > 0 ? current * 100 / maximum : 0
             isPluggedIn = plugged
             isCharging = info[kIOPSIsChargingKey] as? Bool ?? false
-            if notify, hadBattery, plugged != wasPlugged { onPlugChange?(level, plugged) }
+            guard notify, hadBattery else { return }
+            // Each level counts once, at the moment it is crossed.
+            let low = Int(Prefs.double(Prefs.lowBatteryLevel)), charged = Int(Prefs.double(Prefs.chargedLevel))
+            if plugged != wasPlugged {
+                onEvent?(level, plugged ? .connected : .disconnected)
+            } else if !plugged, before > low, level <= low {
+                onEvent?(level, .low)
+            } else if plugged, before < charged, level >= charged {
+                onEvent?(level, .charged)
+            }
             return
         }
         hasBattery = false

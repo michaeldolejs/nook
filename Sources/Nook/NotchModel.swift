@@ -1,10 +1,24 @@
 import AppKit
 import Combine
 
+/// What happened to the battery.
+enum BatteryEvent {
+    case connected, disconnected, low, charged
+
+    var title: String {
+        switch self {
+        case .connected: return "Charging"
+        case .disconnected: return "On battery"
+        case .low: return "Low battery"
+        case .charged: return "Charged"
+        }
+    }
+}
+
 /// A short notice shown for a moment in the collapsed notch.
 enum HUD: Equatable {
     case volume(Float, muted: Bool)
-    case charging(level: Int, pluggedIn: Bool)
+    case battery(level: Int, BatteryEvent)
     case device(String)
     /// An agent finished its turn: shown briefly, never kept.
     case done(String)
@@ -94,7 +108,8 @@ final class NotchModel: ObservableObject {
     /// then the busy ones, then the newest.
     var threads: [AgentSession] {
         guard Prefs.bool(Prefs.showWorking) else { return [] }
-        var all: [AgentSession] = localThreads + remoteSessions.values.flatMap { $0 }
+        var all: [AgentSession] = (localThreads + remoteSessions.values.flatMap { $0 })
+            .filter { Prefs.follows($0.source) }
         // An alert whose thread is not in the lists still gets a row.
         for alert in alerts where !all.contains(where: { $0.source == alert.source && $0.session == alert.session && $0.host == alert.host }) {
             all.append(AgentSession(source: alert.source, session: alert.session, host: alert.host,
@@ -107,13 +122,12 @@ final class NotchModel: ObservableObject {
             return thread
         }
         .sorted { ($0.state.rank, $1.updated) < ($1.state.rank, $0.updated) }
-        return Array(marked.prefix(Self.threadLimit))
+        return Array(marked.prefix(max(1, Int(Prefs.double(Prefs.threadLimit)))))
     }
 
     var workingCount: Int { threads.filter { $0.state == .working }.count }
     func working(_ source: String) -> Int { threads.filter { $0.source == source && $0.state == .working }.count }
     /// Claude and Codex threads together in one list; about six show at once.
-    static let threadLimit = 12
     var threadListHeight: CGFloat { CGFloat(max(1, min(threads.count, 6))) * Self.threadRowHeight }
     /// Who is at work, for the label: "Claude", "Codex" or "Agents".
     var workingName: String {
@@ -156,7 +170,7 @@ final class NotchModel: ObservableObject {
         switch hud {
         case .device: return 76
         case .done: return 58
-        case .volume, .charging: return 56
+        case .volume, .battery: return 56
         case nil:
             // An alert from the other Mac names that Mac, which takes more room.
             if let alert = alerts.first { return alert.host.isEmpty ? 58 : 84 }
@@ -189,6 +203,8 @@ final class NotchModel: ObservableObject {
     var underLine: (lead: String, rest: String)? {
         guard hasPhysicalNotch, !expanded else { return nil }
         if case .done(let name) = hud { return (name, doneThread.isEmpty ? "Done" : "Done" + " · " + doneThread) }
+        // The percentage is already beside the camera; these two need words.
+        if case .battery(_, let event) = hud, event == .low || event == .charged { return (event.title, "") }
         guard hud == nil else { return nil }
         if let alert = alerts.first { return (alert.title, alert.message) }
         if showsMedia, let title = shownTitle { return (title, title == trackTitle ? trackArtist : "") }
@@ -244,7 +260,9 @@ final class NotchModel: ObservableObject {
         let duration: Double
         switch hud {
         case .volume: duration = Prefs.double(Prefs.volumeDuration)
-        case .charging, .device, .done: duration = Prefs.double(Prefs.noticeDuration)
+        case .battery: duration = Prefs.double(Prefs.batteryDuration)
+        case .device: duration = Prefs.double(Prefs.deviceDuration)
+        case .done: duration = Prefs.double(Prefs.doneDuration)
         }
         hudTimer = Timer.scheduledTimer(withTimeInterval: max(0.5, duration), repeats: false) { [weak self] _ in
             self?.hud = nil

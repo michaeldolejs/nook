@@ -201,8 +201,13 @@ private struct CollapsedContent: View {
         switch model.hud {
         case .volume(let value, let muted):
             symbol(muted || value == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill", value: Double(value))
-        case .charging(_, let pluggedIn):
-            symbol(pluggedIn ? "bolt.fill" : "bolt.slash.fill", color: pluggedIn ? .green : .white)
+        case .battery(_, let event):
+            switch event {
+            case .connected: symbol("bolt.fill", color: .green)
+            case .disconnected: symbol("bolt.slash.fill")
+            case .low: symbol("battery.25percent", color: .red)
+            case .charged: symbol("battery.100percent", color: .green)
+            }
         case .device:
             symbol("headphones")
         case .done(let name):
@@ -247,8 +252,8 @@ private struct CollapsedContent: View {
                 LevelBar(value: muted ? 0 : CGFloat(value))
                     .frame(height: 5)
                     .padding(.horizontal, 6)
-            case .charging(let level, let pluggedIn):
-                line(pluggedIn ? "Charging" : "On battery", percentText(level))
+            case .battery(let level, let event):
+                line(event.title, percentText(level))
             case .device(let name):
                 line(name)
             case .done(let name):
@@ -273,7 +278,7 @@ private struct CollapsedContent: View {
             if !usesCenter {
                 LevelBar(value: muted ? 0 : CGFloat(value)).frame(width: 36, height: 5)
             }
-        case .charging(let level, _):
+        case .battery(let level, _):
             if !usesCenter { label(percentText(level)) }
         case .device(let name):
             if !usesCenter { label(name) }
@@ -552,14 +557,21 @@ private struct LevelBar: View {
 /// the whole notch redrawing and cost several percent of CPU).
 private struct PlayingBars: NSViewRepresentable {
     let active: Bool
+    @AppStorage(Prefs.animateWaveform) private var animated = true
 
     func makeNSView(context: Context) -> BarsView { BarsView() }
-    func updateNSView(_ view: BarsView, context: Context) { view.active = active }
+    func updateNSView(_ view: BarsView, context: Context) {
+        view.active = active
+        view.animated = animated
+    }
 }
 
 final class BarsView: NSView {
     private let bars: [CALayer] = (0..<4).map { _ in CALayer() }
     var active = false { didSet { if active != oldValue { refresh() } } }
+    var animated = true { didSet { if animated != oldValue { refresh() } } }
+    /// Heights of the bars while playing without animation.
+    private static let still: [CGFloat] = [0.5, 1, 0.7, 0.4]
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -590,8 +602,8 @@ final class BarsView: NSView {
         for (index, bar) in bars.enumerated() {
             bar.backgroundColor = NSColor.white.withAlphaComponent(active ? 0.6 : 0.3).cgColor
             bar.removeAllAnimations()
-            bar.transform = CATransform3DMakeScale(1, active ? 1 : 0.3, 1)
-            guard active else { continue }
+            bar.transform = CATransform3DMakeScale(1, active ? (animated ? 1 : Self.still[index]) : 0.3, 1)
+            guard active, animated else { continue }
             let i = Double(index)
             let pulse = CABasicAnimation(keyPath: "transform.scale.y")
             pulse.fromValue = 0.35
@@ -629,8 +641,9 @@ private struct WorkingSparkle: NSViewRepresentable {
     var symbol = "sparkle"
     var color: NSColor = .systemOrange
     var size: CGFloat = 14
+    @AppStorage(Prefs.animateAgents) private var animated = true
     func makeNSView(context: Context) -> SparkleView { SparkleView(symbol: symbol, color: color) }
-    func updateNSView(_ view: SparkleView, context: Context) {}
+    func updateNSView(_ view: SparkleView, context: Context) { view.animated = animated }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: SparkleView, context: Context) -> CGSize? {
         CGSize(width: size, height: size)
     }
@@ -638,6 +651,7 @@ private struct WorkingSparkle: NSViewRepresentable {
 
 final class SparkleView: NSView {
     private let icon = CALayer()
+    var animated = true { didSet { if animated != oldValue { breathe() } } }
 
     init(symbol: String, color: NSColor) {
         super.init(frame: .zero)
@@ -658,6 +672,11 @@ final class SparkleView: NSView {
         icon.frame = bounds
         icon.contentsScale = window?.backingScaleFactor ?? 2
         CATransaction.commit()
+        breathe()
+    }
+
+    private func breathe() {
+        guard animated else { return icon.removeAnimation(forKey: "breathe") }
         guard icon.animation(forKey: "breathe") == nil else { return }
         let breathe = CABasicAnimation(keyPath: "opacity")
         breathe.fromValue = 1.0
