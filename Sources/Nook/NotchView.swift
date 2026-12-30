@@ -134,7 +134,7 @@ private struct CollapsedContent: View {
     /// Music or an agent's notice beside a real notch: the cover sits as far from the side as from
     /// the bottom, and the right side mirrors it.
     private var mediaSlots: Bool {
-        !usesCenter && (model.agentNotice || (model.showsMedia && model.hud == nil))
+        !usesCenter && (model.lineNotice || (model.showsMedia && model.hud == nil))
     }
     private var artworkSize: CGFloat { model.collapsedArtwork }
     private var mediaInset: CGFloat { (model.baseSize.height - artworkSize) / 2 }
@@ -197,7 +197,7 @@ private struct CollapsedContent: View {
             .padding(.horizontal, 4)
     }
 
-    /// The right side of an agent's notice: its icon, or the other Mac's, and
+    /// The right side of a line notice: its icon, or the other Mac's, and
     /// how many are waiting when there are more. The name is in the line.
     private func noticeIcon(_ name: String, color: NSColor, count: Int = 1) -> some View {
         HStack(spacing: 2) {
@@ -248,10 +248,10 @@ private struct CollapsedContent: View {
             }
         case .device:
             symbol("headphones")
-        case .done, nil:
+        case .done, .focus, nil:
             if model.showsCover {
                 cover
-            } else if !model.agentNotice, model.workingCount > 0 {
+            } else if !model.lineNotice, model.workingCount > 0 {
                 AgentIcon(kind: model.busyAgents.first?.kind ?? .claude, working: true)
             }
         }
@@ -268,6 +268,8 @@ private struct CollapsedContent: View {
                 line(event.title, percentText(level))
             case .device(let name):
                 line(name)
+            case .focus(let focus):
+                line(focus.name, focus.isOn ? "On" : "Off")
             case .done(let name):
                 line(name, "Done")
             case nil:
@@ -294,6 +296,10 @@ private struct CollapsedContent: View {
             if !usesCenter { label(percentText(level)) }
         case .device(let name):
             if !usesCenter { label(name) }
+        case .focus(let focus):
+            // A custom Focus may use a symbol only the system has.
+            let known = NSImage(systemSymbolName: focus.symbol, accessibilityDescription: nil) != nil
+            noticeIcon(known ? focus.symbol : "moon.fill", color: focus.isOn ? .systemIndigo : .gray)
         case .done(let name):
             // A checkmark in the agent's own colour.
             noticeIcon("checkmark.circle.fill", color: (AgentKind(rawValue: name.lowercased()) ?? .claude).color)
@@ -640,7 +646,10 @@ private struct WorkingSparkle: NSViewRepresentable {
     var size: CGFloat = 14
     @AppStorage(Prefs.animateAgents) private var animated = true
     func makeNSView(context: Context) -> SparkleView { SparkleView(symbol: symbol, color: color) }
-    func updateNSView(_ view: SparkleView, context: Context) { view.animated = animated }
+    func updateNSView(_ view: SparkleView, context: Context) {
+        view.animated = animated
+        view.color = color
+    }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: SparkleView, context: Context) -> CGSize? {
         CGSize(width: size, height: size)
     }
@@ -650,15 +659,24 @@ final class SparkleView: NSView {
     private let icon = CALayer()
     var animated = true { didSet { if animated != oldValue { breathe() } } }
 
+    private let symbol: String
+    var color: NSColor { didSet { if color != oldValue { draw() } } }
+
     init(symbol: String, color: NSColor) {
+        self.symbol = symbol
+        self.color = color
         super.init(frame: .zero)
         wantsLayer = true
+        icon.contentsGravity = .resizeAspect
+        layer?.addSublayer(icon)
+        draw()
+    }
+
+    private func draw() {
         let config = NSImage.SymbolConfiguration(pointSize: symbol == "sparkle" ? 12 : 10, weight: .semibold)
             .applying(.init(paletteColors: [color]))
         icon.contents = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(config)
-        icon.contentsGravity = .resizeAspect
-        layer?.addSublayer(icon)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -721,12 +739,21 @@ private struct AgentStatus: View {
 private struct AgentIcon: View {
     let kind: AgentKind
     let working: Bool
-    var size: CGFloat = 14
+    var size: CGFloat
+    /// Held here so that a new colour in the settings redraws the icon.
+    private let color: NSColor
+
+    init(kind: AgentKind, working: Bool, size: CGFloat = 14) {
+        self.kind = kind
+        self.working = working
+        self.size = size
+        color = kind.color
+    }
 
     var body: some View {
         if working {
             // A view of its own per agent: the drawn symbol is fixed once made.
-            WorkingSparkle(symbol: kind.symbol, color: kind.color, size: size).id(kind)
+            WorkingSparkle(symbol: kind.symbol, color: color, size: size).id(kind)
         } else {
             Image(systemName: kind.symbol)
                 .font(.system(size: kind == .claude ? 12 : 10, weight: .semibold))

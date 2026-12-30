@@ -20,6 +20,7 @@ enum HUD: Equatable {
     case volume(Float, muted: Bool)
     case battery(level: Int, BatteryEvent)
     case device(String)
+    case focus(FocusChange)
     /// An agent finished its turn: shown briefly, never kept.
     case done(String)
 }
@@ -168,15 +169,20 @@ final class NotchModel: ObservableObject {
     /// True when the collapsed notch has something to show.
     var isActive: Bool { hud != nil || showsMedia || !alerts.isEmpty || workingCount > 0 }
 
-    /// An agent needs the user or has just finished.
-    var agentNotice: Bool {
-        if case .done = hud { return true }
-        return hud == nil && !alerts.isEmpty
+    /// A notice said in the line under a real notch: an agent needs the user or
+    /// has just finished, or a Focus changed. The music keeps its place on the
+    /// left and the notice's icon sits on the right.
+    var lineNotice: Bool {
+        switch hud {
+        case .done, .focus: return true
+        case nil: return !alerts.isEmpty
+        default: return false
+        }
     }
 
-    /// The cover on the left: while music shows, and beside an agent's notice
+    /// The cover on the left: while music shows, and beside such a notice
     /// whenever a song is loaded, so the notice does not push the music out.
-    var showsCover: Bool { showsMedia || (agentNotice && hasTrack && Prefs.bool(Prefs.showMedia)) }
+    var showsCover: Bool { showsMedia || (lineNotice && hasTrack && Prefs.bool(Prefs.showMedia)) }
 
     /// Width of one side slot next to the centre when collapsed.
     var sideWidth: CGFloat {
@@ -187,8 +193,8 @@ final class NotchModel: ObservableObject {
         switch hud {
         case .device: return 76
         case .volume, .battery: return 56
-        case .done, nil:
-            if showsMedia || agentNotice {
+        case .done, .focus, nil:
+            if showsMedia || lineNotice {
                 // Beside a real notch the menu bar icons start close by: just
                 // room for the cover and its inset, nothing to spare. The words
                 // go on the line underneath.
@@ -215,6 +221,7 @@ final class NotchModel: ObservableObject {
     var underLine: (lead: String, rest: String)? {
         guard hasPhysicalNotch, !expanded else { return nil }
         if case .done(let name) = hud { return (name, doneThread.isEmpty ? "Done" : "Done" + " · " + doneThread) }
+        if case .focus(let focus) = hud { return (focus.name, focus.isOn ? "On" : "Off") }
         // The percentage is already beside the camera; these two need words.
         if case .battery(_, let event) = hud, event == .low || event == .charged { return (event.title, "") }
         guard hud == nil else { return nil }
@@ -273,6 +280,7 @@ final class NotchModel: ObservableObject {
         switch hud {
         case .volume: duration = Prefs.double(Prefs.volumeDuration)
         case .battery: duration = Prefs.double(Prefs.batteryDuration)
+        case .focus: duration = Prefs.double(Prefs.focusDuration)
         case .device: duration = Prefs.double(Prefs.deviceDuration)
         case .done: duration = Prefs.double(Prefs.doneDuration)
         }

@@ -5,7 +5,9 @@ enum Prefs {
     static let openOnHover = "openOnHover"
     static let openDelay = "openDelay"
     static let closeDelay = "closeDelay"
-    static let displayMode = "displayMode"          // "main" | "notch"
+    static let displayMode = "displayMode"          // DisplayChoice
+    static let displayID = "displayID"              // for DisplayChoice.fixed
+    static let displayName = "displayName"          // so it has a name while unplugged
     static let fakeNotchWidth = "fakeNotchWidth"
     static let fakeActiveWidth = "fakeActiveWidth"
     static let outline = "outline"
@@ -26,6 +28,8 @@ enum Prefs {
     static let showBattery = "showBattery"
     static let showDevice = "showDevice"
     static let deviceDuration = "deviceDuration"
+    static let showFocus = "showFocus"
+    static let focusDuration = "focusDuration"
     static let batteryDuration = "batteryDuration"
     static let showLowBattery = "showLowBattery"
     static let lowBatteryLevel = "lowBatteryLevel"
@@ -74,6 +78,8 @@ enum Prefs {
             showBattery: true,
             showDevice: true,
             deviceDuration: 3.0,
+            showFocus: false,
+            focusDuration: 3.0,
             batteryDuration: 3.0,
             showLowBattery: true,
             lowBatteryLevel: 20.0,

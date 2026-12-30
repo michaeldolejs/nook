@@ -8,6 +8,17 @@ final class SettingsState: ObservableObject {
     @Published var pane: SettingsView.Pane = .general
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     var testBattery: (BatteryEvent) -> Void = { _ in }
+    var testFocus: () -> Void = {}
+    @Published var displays = SettingsState.connected()
+
+    init() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.displays = Self.connected()
+        }
+    }
+
+    private static func connected() -> [Display] { NSScreen.screens.map(\.display) + Debug.extraDisplays }
 }
 
 struct SettingsView: View {
@@ -17,6 +28,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.openDelay) private var openDelay = 0.25
     @AppStorage(Prefs.closeDelay) private var closeDelay = 0.35
     @AppStorage(Prefs.displayMode) private var displayMode = "main"
+    @AppStorage(Prefs.displayID) private var displayID = ""
+    @AppStorage(Prefs.displayName) private var displayName = ""
     @AppStorage(Prefs.fakeNotchWidth) private var fakeNotchWidth = 150.0
     @AppStorage(Prefs.fakeActiveWidth) private var fakeActiveWidth = 260.0
     @AppStorage(Prefs.outline) private var outline = true
@@ -37,6 +50,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.showBattery) private var showBattery = true
     @AppStorage(Prefs.showDevice) private var showDevice = true
     @AppStorage(Prefs.deviceDuration) private var deviceDuration = 3.0
+    @AppStorage(Prefs.showFocus) private var showFocus = false
+    @AppStorage(Prefs.focusDuration) private var focusDuration = 3.0
     @AppStorage(Prefs.batteryDuration) private var batteryDuration = 3.0
     @AppStorage(Prefs.showLowBattery) private var showLowBattery = true
     @AppStorage(Prefs.lowBatteryLevel) private var lowBatteryLevel = 20.0
@@ -50,10 +65,6 @@ struct SettingsView: View {
     @AppStorage(Prefs.showAgentDone) private var showAgentDone = true
     @AppStorage(Prefs.showWorking) private var showWorking = true
     @AppStorage(Prefs.shareAcrossMacs) private var shareAcrossMacs = true
-    @AppStorage(Prefs.followClaude) private var followClaude = true
-    @AppStorage(Prefs.followCodex) private var followCodex = true
-    @AppStorage(Prefs.followAntigravity) private var followAntigravity = true
-    @AppStorage(Prefs.followOpenCode) private var followOpenCode = true
     @AppStorage(Prefs.threadLimit) private var threadLimit = 12.0
     @AppStorage(Prefs.doneDuration) private var doneDuration = 3.0
     @AppStorage(Prefs.doneSound) private var doneSound = false
@@ -63,9 +74,11 @@ struct SettingsView: View {
     /// Sidebar entries, each with its own tile colour.
     enum Pane: String, CaseIterable, Identifiable {
         case general = "General"
+        case displays = "Displays"
         case hiding = "Hiding"
         case sound = "Sound & Devices"
         case battery = "Battery"
+        case focus = "Focus"
         case playing = "Now Playing"
         case agents = "Agents"
 
@@ -74,9 +87,11 @@ struct SettingsView: View {
         var symbol: String {
             switch self {
             case .general: return "gearshape.fill"
+            case .displays: return "display.2"
             case .hiding: return "eye.slash.fill"
             case .sound: return "speaker.wave.2.fill"
             case .battery: return "battery.100percent"
+            case .focus: return "moon.fill"
             case .playing: return "play.fill"
             case .agents: return "sparkle"
             }
@@ -84,9 +99,11 @@ struct SettingsView: View {
         var color: Color {
             switch self {
             case .general: return .gray
+            case .displays: return .teal
             case .hiding: return .blue
             case .sound: return .purple
             case .battery: return .green
+            case .focus: return .indigo
             case .playing: return .pink
             case .agents: return .orange
             }
@@ -109,9 +126,11 @@ struct SettingsView: View {
                 Group {
                     switch state.pane {
                     case .general: general
+                    case .displays: displaysPane
                     case .hiding: hiding
                     case .sound: sound
                     case .battery: batteryPane
+                    case .focus: focusPane
                     case .playing: playing
                     case .agents: agents
                     }
@@ -181,11 +200,6 @@ struct SettingsView: View {
                         }
                     }
                 Toggle("Show icon in Dock", isOn: $showDockIcon)
-                Picker("Display on", selection: $displayMode) {
-                    Text("Main display").tag("main")
-                    Text("Display with notch").tag("notch")
-                }
-                Toggle("Contrast outline", isOn: $outline)
             }
             Section("Opening") {
                 Toggle("Open on hover", isOn: $openOnHover)
@@ -194,10 +208,95 @@ struct SettingsView: View {
                 }
                 slider("Close delay", value: $closeDelay, range: 0.1...1.5, unit: "s")
             }
+        }
+    }
+
+    private var displaysPane: some View {
+        let choice = DisplayChoice(rawValue: displayMode) ?? .main
+        let current = DisplayChoice.pick(choice, id: displayID, from: state.displays)
+        return Form {
+            Section {
+                DisplayMap(displays: state.displays, current: current) { display in
+                    displayID = display.id
+                    displayName = display.name
+                    displayMode = DisplayChoice.fixed.rawValue
+                }
+                .frame(height: 150)
+                LabeledContent("Nook is on") { Text(verbatim: current?.name ?? "–") }
+            } footer: {
+                Text(state.displays.count > 1 ? "Click a display to always show Nook there." : "This is the only display connected now.")
+            }
+            Section {
+                Picker("Show Nook on", selection: $displayMode) {
+                    Text("Main display").tag(DisplayChoice.main.rawValue)
+                    Text("Display with a notch").tag(DisplayChoice.notch.rawValue)
+                    Text("External display").tag(DisplayChoice.external.rawValue)
+                    if !displayID.isEmpty { Text(verbatim: displayName).tag(DisplayChoice.fixed.rawValue) }
+                }
+            } footer: {
+                Text("If that display is not connected, or the lid is closed, Nook moves to the main display and returns once it is back.")
+            }
             Section("Displays without a notch") {
                 slider("Idle width", value: $fakeNotchWidth, range: 100...260, unit: "pt", digits: 0)
                 slider("Active width", value: $fakeActiveWidth, range: 180...420, unit: "pt", digits: 0)
             }
+            Section("Look") {
+                Toggle("Contrast outline", isOn: $outline)
+            }
+        }
+    }
+
+    /// The connected displays as they are arranged in the system, the one with
+    /// Nook highlighted.
+    private struct DisplayMap: View {
+        let displays: [Display]
+        let current: Display?
+        let choose: (Display) -> Void
+
+        var body: some View {
+            GeometryReader { geo in
+                let all = displays.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+                let scale = all.isEmpty ? 0 : min(geo.size.width / all.width, geo.size.height / all.height)
+                ForEach(displays) { display in
+                    let frame = display.frame
+                    let size = CGSize(width: frame.width * scale - 6, height: frame.height * scale - 6)
+                    Button { choose(display) } label: { tile(display).frame(width: size.width, height: size.height) }
+                        .buttonStyle(.plain)
+                        .focusable(false)
+                        .position(x: geo.size.width / 2 + (frame.midX - all.midX) * scale,
+                                  y: geo.size.height / 2 - (frame.midY - all.midY) * scale)
+                }
+            }
+        }
+
+        private func tile(_ display: Display) -> some View {
+            let on = display.id == current?.id
+            return RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(on ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.07))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.2), lineWidth: on ? 2 : 1))
+                .overlay(alignment: .top) {
+                    // The notch: Nook's own where it is, the bare camera elsewhere.
+                    if on || display.hasNotch {
+                        UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
+                            .fill(on ? Color.accentColor : Color.primary.opacity(0.3))
+                            .frame(width: 26, height: 7)
+                    }
+                }
+                .overlay {
+                    VStack(spacing: 2) {
+                        Text(verbatim: display.name)
+                            .font(.system(size: 11, weight: .medium))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                        if display.isMain {
+                            Text("Main").font(.system(size: 10)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.top, 6)
+                }
+                .contentShape(Rectangle())
         }
     }
 
@@ -246,6 +345,20 @@ struct SettingsView: View {
                 if showDevice {
                     slider("Show for", value: $deviceDuration, range: 1...8, unit: "s", digits: 1)
                 }
+            }
+        }
+    }
+
+    private var focusPane: some View {
+        Form {
+            Section {
+                Toggle("Show when a Focus turns on or off", isOn: $showFocus)
+                if showFocus {
+                    slider("Show for", value: $focusDuration, range: 1...8, unit: "s", digits: 1)
+                }
+                LabeledContent("Test") { Button("Show a test notice") { state.testFocus() } }
+            } footer: {
+                Text("Do Not Disturb, Work, Sleep and any Focus of your own, whichever device you switch it on.")
             }
         }
     }
@@ -310,13 +423,48 @@ struct SettingsView: View {
         }
     }
 
+    /// One agent: its mark, its colour and whether Nook follows it.
+    private struct AgentSettingsRow: View {
+        let kind: AgentKind
+        @AppStorage private var follows: Bool
+        @AppStorage private var hex: String
+
+        init(kind: AgentKind) {
+            self.kind = kind
+            _follows = AppStorage(wrappedValue: true, kind.followKey)
+            _hex = AppStorage(wrappedValue: "", kind.colorKey)
+        }
+
+        var body: some View {
+            let color = Color(nsColor: NSColor(hex: hex) ?? kind.defaultColor)
+            LabeledContent {
+                HStack(spacing: 10) {
+                    if !hex.isEmpty {
+                        Button { hex = "" } label: { Image(systemName: "arrow.uturn.backward") }
+                            .buttonStyle(.borderless)
+                            .help("Back to the default colour")
+                    }
+                    ColorPicker("Colour", selection: Binding(get: { color }, set: { hex = NSColor($0).hex }), supportsOpacity: false)
+                        .labelsHidden()
+                        .disabled(!follows)
+                    Toggle(kind.name, isOn: $follows).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: kind.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(follows ? color : Color.secondary)
+                        .frame(width: 16)
+                    Text(verbatim: kind.name)
+                }
+            }
+        }
+    }
+
     private var agents: some View {
         Form {
             Section {
-                Toggle("Claude", isOn: $followClaude)
-                Toggle("Codex", isOn: $followCodex)
-                Toggle("Antigravity", isOn: $followAntigravity)
-                Toggle("OpenCode", isOn: $followOpenCode)
+                ForEach(AgentKind.allCases, id: \.self) { AgentSettingsRow(kind: $0) }
             } header: {
                 Text("Follow")
             }

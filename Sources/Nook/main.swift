@@ -32,6 +32,10 @@ enum Debug {
     static let startWithThreads = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] == "agents"
     /// NOOK_DEBUG_BATTERY=low (or charged, connected, disconnected) shows that notice at start.
     static let batteryEvent = ProcessInfo.processInfo.environment["NOOK_DEBUG_BATTERY"].flatMap(BatteryEvent.init)
+    /// NOOK_DEBUG_DISPLAY=1 adds a monitor to the settings' map, to see it without one.
+    static let extraDisplays = ProcessInfo.processInfo.environment["NOOK_DEBUG_DISPLAY"] == nil ? [] : [
+        Display(id: "debug", name: "DELL U2725QE", frame: CGRect(x: -425, y: 1112, width: 2560, height: 1440),
+                hasNotch: false, isBuiltIn: false, isMain: false)]
     /// NOOK_DEBUG_SETTINGS=Battery opens the settings window on that pane.
     static let settingsPane = ProcessInfo.processInfo.environment["NOOK_DEBUG_SETTINGS"].flatMap(SettingsView.Pane.init)
 }
@@ -40,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = NotchModel()
     private let media = MediaController()
     private let battery = BatteryMonitor()
+    private let focus = FocusMonitor()
     private lazy var settingsState: SettingsState = {
         let state = SettingsState()
         if let pane = Debug.settingsPane { state.pane = pane }
@@ -47,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.testBattery = { [weak self] event in
             guard let self else { return }
             self.model.show(.battery(level: self.battery.level, event))
+        }
+        state.testFocus = { [weak self] in
+            self?.model.show(.focus(FocusChange(name: "Do Not Disturb", symbol: "moon.fill", isOn: true)))
         }
         return state
     }()
@@ -98,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard Prefs.bool(Prefs.showDevice) else { return }
             self?.model.show(.device(name))
         }
+        focus.onChange = { [weak self] change in self?.model.show(.focus(change)) }
+        focus.setRunning(Prefs.bool(Prefs.showFocus))
         battery.onEvent = { [weak self] level, event in self?.batteryChanged(level, event) }
         capture.onChange = { [weak self] _ in self?.updatePanelVisibility() }
         // Mission Control has no notification; its full-screen shield window
@@ -199,14 +209,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Placement
 
-    /// Always a single display: the main one (with the menu bar) or the one with a notch.
+    /// Always a single display, the one chosen in the settings. Remembered until
+    /// the displays or the settings change, because every mouse move asks for it.
     private var screen: NSScreen? {
-        if Prefs.string(Prefs.displayMode) == "notch",
-           let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) {
-            return notched
-        }
-        return NSScreen.screens.first
+        if let chosenScreen { return chosenScreen }
+        let screens = NSScreen.screens
+        let displays = screens.map(\.display)
+        let choice = DisplayChoice(rawValue: Prefs.string(Prefs.displayMode)) ?? .main
+        let picked = DisplayChoice.pick(choice, id: Prefs.string(Prefs.displayID), from: displays)
+        chosenScreen = zip(screens, displays).first { $1 == picked }?.0 ?? screens.first
+        return chosenScreen
     }
+    private var chosenScreen: NSScreen?
 
     /// Screenshots show Nook unless the user opts out. Recording and sharing are
     /// handled separately by `CaptureWatcher`, which hides the window entirely.
@@ -217,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func layout() {
+        chosenScreen = nil
         guard let screen else { return }
         model.updateGeometry(for: screen)
         let size = NotchModel.panelSize
@@ -231,6 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func prefsChanged() {
         updateMediaKeyTap()
+        focus.setRunning(Prefs.bool(Prefs.showFocus))
         applyDockIcon()
         applySharingType()
         layout()
