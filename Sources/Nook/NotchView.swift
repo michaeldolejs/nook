@@ -221,8 +221,9 @@ private struct CollapsedContent: View {
             symbol("checkmark.circle.fill", color: Color(nsColor: (AgentKind(rawValue: name.lowercased()) ?? .claude).color))
         case nil:
             if !model.alerts.isEmpty {
-                // The other Mac's alert shows that Mac; this one's the sparkle.
-                symbol(model.alerts.first?.host.isEmpty == false ? "desktopcomputer" : "sparkle", color: .orange)
+                // The other Mac's alert shows that Mac; this one's the agent.
+                let kind = AgentKind(rawValue: model.alerts[0].source) ?? .claude
+                symbol(model.alerts[0].host.isEmpty ? kind.symbol : "desktopcomputer", color: Color(nsColor: kind.color))
             } else if model.showsMedia {
                 let size = artworkSize
                 Artwork(image: media.artwork, size: size, radius: 5)
@@ -450,9 +451,10 @@ private struct AlertRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "sparkle")
+            let kind = AgentKind(rawValue: alert.source) ?? .claude
+            Image(systemName: kind.symbol)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color(nsColor: kind.color))
             Text(alert.title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
@@ -704,7 +706,7 @@ private struct AgentStatus: View {
         let busy = model.busyAgents
         // The slot beside a real notch is under 30 pt wide: everything here is
         // sized to fit it, and never squeezed, which would cut the number off.
-        HStack(spacing: busy.count > 2 ? 3 : 2) {
+        HStack(spacing: busy.count == 3 ? 3 : 2) {
             // One at work: its icon and how many threads. Two: both icons, no
             // room for counts. More: a dot in each colour. None: a faint sparkle.
             switch busy.count {
@@ -718,7 +720,7 @@ private struct AgentStatus: View {
             case 2:
                 ForEach(busy, id: \.kind) { AgentIcon(kind: $0.kind, working: true, size: 11) }
             default:
-                ForEach(busy, id: \.kind) { WorkingSparkle(symbol: "circle.fill", color: $0.kind.color, size: 6) }
+                ForEach(busy, id: \.kind) { WorkingSparkle(symbol: "circle.fill", color: $0.kind.color, size: busy.count == 3 ? 6 : 4.5) }
             }
         }
         .fixedSize()

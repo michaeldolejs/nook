@@ -42,6 +42,7 @@ enum Prefs {
     static let followClaude = "followClaude"
     static let followCodex = "followCodex"
     static let followAntigravity = "followAntigravity"
+    static let followOpenCode = "followOpenCode"
     static let threadLimit = "threadLimit"
     static let doneDuration = "doneDuration"
     static let doneSound = "doneSound"
@@ -89,6 +90,7 @@ enum Prefs {
             followClaude: true,
             followCodex: true,
             followAntigravity: true,
+            followOpenCode: true,
             threadLimit: 12.0,
             doneDuration: 3.0,
             doneSound: false,

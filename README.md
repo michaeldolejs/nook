@@ -6,7 +6,7 @@ Your MacBook's notch, put to work. Nook turns the notch into a small panel for:
 
 - **Music**: what's playing in Spotify or Music, with play/pause and skip.
 - **Battery**: a notice when you plug in or unplug, when the battery is charged and when it runs low.
-- **Agents**: your Claude Code, Codex and Antigravity sessions. Nook shows whether each one is working, done or needs you, and alerts you in the notch when it needs you.
+- **Agents**: your Claude Code, Codex, Antigravity and OpenCode sessions. Nook shows whether each one is working, done or needs you, and alerts you in the notch when it needs you.
 
 ## Download
 
@@ -16,7 +16,7 @@ Nook isn't signed with an Apple Developer ID, so macOS blocks the first launch. 
 
 When a new version comes out, Nook tells you and offers the download.
 
-To get alerts from Claude Code, Codex and Antigravity, download this repository and run `python3 hooks/install.py` once; see [hooks/README.md](hooks/README.md).
+To get alerts from Claude Code, Codex, Antigravity and OpenCode, download this repository and run `python3 hooks/install.py` once; see [hooks/README.md](hooks/README.md).
 
 ## Build from source
 
@@ -26,7 +26,7 @@ Requires macOS 14 or later and Apple's Command Line Tools (no Xcode needed).
 ./build.sh run
 ```
 
-This builds `~/Applications/Nook.app` and starts it. To connect Claude Code, Codex and Antigravity, run `python3 hooks/install.py` once; see [hooks/README.md](hooks/README.md).
+This builds `~/Applications/Nook.app` and starts it. To connect Claude Code, Codex, Antigravity and OpenCode, run `python3 hooks/install.py` once; see [hooks/README.md](hooks/README.md).
 
 ## Contact
 

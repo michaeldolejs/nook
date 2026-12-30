@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Connects Claude Code, Codex and Antigravity to Nook. Backs up config files first.
+"""Connects Claude Code, Codex, Antigravity and OpenCode to Nook. Backs up config files first.
 
 Claude: adds alert and clear hooks to ~/.claude/settings.json.
 Codex:  wraps the existing `notify` command in ~/.codex/config.toml so both run.
 Antigravity: adds a "nook" entry to ~/.gemini/config/hooks.json, if Antigravity is used.
+OpenCode: puts a small plugin in ~/.config/opencode/plugins, if OpenCode is used.
 """
 import json, os, re, shutil, sys, time
 
@@ -104,3 +105,16 @@ if os.path.isdir(folder):
         config["nook"] = entry
         json.dump(config, open(path, "w"), indent=2, ensure_ascii=False)
         print("Antigravity: hooks added")
+
+# OpenCode
+folder = f"{home}/.config/opencode"
+if os.path.isdir(folder) or os.path.isdir(f"{home}/.local/share/opencode"):
+    path = f"{folder}/plugins/nook.js"
+    template = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "opencode-nook.js")).read()
+    plugin = template.replace('"__NOOK__"', json.dumps(nook))
+    if os.path.exists(path) and open(path).read() == plugin:
+        print("OpenCode: already connected")
+    else:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").write(plugin)
+        print("OpenCode: plugin installed")

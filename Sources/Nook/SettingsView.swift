@@ -53,6 +53,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.followClaude) private var followClaude = true
     @AppStorage(Prefs.followCodex) private var followCodex = true
     @AppStorage(Prefs.followAntigravity) private var followAntigravity = true
+    @AppStorage(Prefs.followOpenCode) private var followOpenCode = true
     @AppStorage(Prefs.threadLimit) private var threadLimit = 12.0
     @AppStorage(Prefs.doneDuration) private var doneDuration = 3.0
     @AppStorage(Prefs.doneSound) private var doneSound = false
@@ -315,6 +316,7 @@ struct SettingsView: View {
                 Toggle("Claude", isOn: $followClaude)
                 Toggle("Codex", isOn: $followCodex)
                 Toggle("Antigravity", isOn: $followAntigravity)
+                Toggle("OpenCode", isOn: $followOpenCode)
             } header: {
                 Text("Follow")
             }

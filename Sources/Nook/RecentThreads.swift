@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 
 /// The most recent threads of every agent, read from the apps' own records:
-/// Claude keeps one file per Code session, Codex and Antigravity a database of threads.
+/// Claude keeps one file per Code session, the others a database of threads.
 /// Read in the background, newest files first, so it stays cheap.
 enum RecentThreads {
     /// Per app; matches the longest list the settings allow.
@@ -10,9 +10,8 @@ enum RecentThreads {
 
     static func load() -> [AgentSession] {
         // Each app keeps its own share of the list.
-        Array(claude().sorted { $0.updated > $1.updated }.prefix(limit))
-            + Array(codex().sorted { $0.updated > $1.updated }.prefix(limit))
-            + Array(antigravity().sorted { $0.updated > $1.updated }.prefix(limit))
+        [claude(), codex(), antigravity(), opencode()]
+            .flatMap { $0.sorted { $0.updated > $1.updated }.prefix(limit) }
     }
 
     private static func claude() -> [AgentSession] {
@@ -51,86 +50,99 @@ enum RecentThreads {
               let cli = record["cliSessionId"] as? String, !cli.isEmpty else { return nil }
         let activity = (record["lastActivityAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? date
         // The app opens a turn when it starts working and marks its edge when
-        // the turn ends: an open turn is a busy session. One quiet for long
+        // the turn ends (newer versions mark the start as an edge too, so the
+        // two times may be equal): an open turn is a busy session. One quiet for long
         // was cut off (the app closed), not busy.
         let opened = record["turnOpenAt"] as? Double ?? 0
         let edge = record["lastTurnEdgeAt"] as? Double ?? 0
-        let busy = opened > edge && Date().timeIntervalSince(activity) < 15 * 60
+        let busy = opened > 0 && opened >= edge && Date().timeIntervalSince(activity) < 15 * 60
         let cwd = record["cwd"] as? String ?? ""
         return AgentSession(source: "claude", session: cli,
                             folder: cwd.isEmpty ? "" : URL(fileURLWithPath: cwd).lastPathComponent,
                             title: record["title"] as? String ?? "", state: busy ? .working : .done, updated: activity)
     }
 
-    /// Codex keeps its threads in a database; Nook reads it read-only. A
-    /// thread works while its log's last turn has started and not yet ended.
+    /// Codex keeps its threads in a database. A thread works while its log's
+    /// last turn has started and not yet ended.
     private static func codex() -> [AgentSession] {
-        let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/state_5.sqlite").path
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
-        defer { sqlite3_close(db) }
-        sqlite3_busy_timeout(db, 200)
-        let sql = """
-            SELECT id, COALESCE(NULLIF(name, ''), title), cwd, updated_at_ms, rollout_path FROM threads
+        rows(in: ".codex/state_5.sqlite", """
+            SELECT id, COALESCE(NULLIF(name, ''), title), cwd, updated_at_ms / 1000, rollout_path FROM threads
             WHERE archived = 0 AND thread_source = 'user' ORDER BY recency_at_ms DESC LIMIT \(limit)
-            """
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(statement) }
-        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
-        var threads: [AgentSession] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            let updated = Date(timeIntervalSince1970: Double(sqlite3_column_int64(statement, 3)) / 1000)
-            let cwd = text(2)
-            let busy = Date().timeIntervalSince(updated) < 15 * 60 && turnOpen(log: text(4))
-            threads.append(AgentSession(source: "codex", session: text(0),
-                                        folder: cwd.isEmpty ? "" : URL(fileURLWithPath: cwd).lastPathComponent,
-                                        title: text(1), state: busy ? .working : .done, updated: updated))
+            """) { row in
+            row.thread(.codex, folder: row.text(2), busy: { turnOpen(log: row.text(4)) })
         }
-        return threads
     }
 
     /// Antigravity and its IDE each keep a database of conversations, which also
-    /// says whether the agent is still busy.
+    /// says whether the agent is still busy. Conversations with a parent are the
+    /// agent's own helpers.
     private static func antigravity() -> [AgentSession] {
-        ["antigravity", "antigravity-ide"].flatMap { folder -> [AgentSession] in
-            let file = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".gemini/\(folder)/conversation_summaries.db")
-            guard FileManager.default.fileExists(atPath: file.path) else { return [] }
-            // While the app is closed its write-ahead files may be missing, and
-            // then only a file declared unchanging opens read-only.
-            let closed = !FileManager.default.fileExists(atPath: file.path + "-shm")
-            return conversations(in: file.absoluteString + (closed ? "?immutable=1" : ""))
+        ["antigravity", "antigravity-ide"].flatMap { app in
+            rows(in: ".gemini/\(app)/conversation_summaries.db", """
+                SELECT conversation_id, COALESCE(NULLIF(title, ''), preview), workspace_uris,
+                       CAST(strftime('%s', last_modified_time) AS INTEGER), not_fully_idle AND NOT killed
+                FROM conversation_summaries WHERE parent_conversation_id = ''
+                ORDER BY last_modified_time DESC LIMIT \(limit)
+                """) { row in
+                // One or more file:// addresses, as a JSON list or separated by commas.
+                let workspace = row.text(2).split(whereSeparator: { "[]\", \n".contains($0) }).first.map(String.init) ?? ""
+                return row.thread(.antigravity, folder: URL(string: workspace)?.path ?? "", busy: { row.number(4) != 0 })
+            }
         }
     }
 
-    private static func conversations(in uri: String) -> [AgentSession] {
+    /// OpenCode's app and command line share one database. A thread works while
+    /// its last message is the user's, or an answer that is not complete yet.
+    private static func opencode() -> [AgentSession] {
+        rows(in: ".local/share/opencode/opencode.db", """
+            SELECT s.id, s.title, s.directory, MAX(s.time_updated, COALESCE(m.time_updated, 0)) / 1000,
+                   m.id IS NOT NULL AND json_extract(m.data, '$.time.completed') IS NULL
+                       AND json_extract(m.data, '$.error') IS NULL
+            FROM session s LEFT JOIN message m ON m.id =
+                (SELECT id FROM message WHERE session_id = s.id ORDER BY time_created DESC, id DESC LIMIT 1)
+            WHERE s.parent_id IS NULL AND s.time_archived IS NULL ORDER BY s.time_updated DESC LIMIT \(limit)
+            """) { row in
+            row.thread(.opencode, folder: row.text(2), busy: { row.number(4) != 0 })
+        }
+    }
+
+    /// One row of an agent's thread query. Every query starts with the same
+    /// columns: id, title, folder, last activity in seconds.
+    private struct Row {
+        let statement: OpaquePointer?
+
+        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
+        func number(_ column: Int32) -> Int64 { sqlite3_column_int64(statement, column) }
+
+        /// A thread left open by a crash looks busy forever, so only recent ones are asked.
+        func thread(_ kind: AgentKind, folder: String, busy: () -> Bool) -> AgentSession {
+            let updated = Date(timeIntervalSince1970: Double(number(3)))
+            let working = Date().timeIntervalSince(updated) < 15 * 60 && busy()
+            return AgentSession(source: kind.rawValue, session: text(0),
+                                folder: folder.isEmpty ? "" : URL(fileURLWithPath: folder).lastPathComponent,
+                                title: text(1).split(whereSeparator: \.isNewline).first.map(String.init) ?? "",
+                                state: working ? .working : .done, updated: updated)
+        }
+    }
+
+    /// Runs a query on an app's own database, strictly read-only. A missing
+    /// file or a changed structure simply gives no threads.
+    private static func rows(in path: String, _ sql: String, _ make: (Row) -> AgentSession) -> [AgentSession] {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(path)
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        // While the app is closed its write-ahead files may be missing, and
+        // then only a file declared unchanging opens read-only.
+        let closed = !FileManager.default.fileExists(atPath: file.path + "-shm")
         var db: OpaquePointer?
-        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
         defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(file.absoluteString + (closed ? "?immutable=1" : ""), &db,
+                              SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else { return [] }
         sqlite3_busy_timeout(db, 200)
-        // Conversations with a parent are the agent's own helpers.
-        let sql = """
-            SELECT conversation_id, COALESCE(NULLIF(title, ''), preview), workspace_uris,
-                   CAST(strftime('%s', last_modified_time) AS INTEGER), not_fully_idle AND NOT killed
-            FROM conversation_summaries WHERE parent_conversation_id = ''
-            ORDER BY last_modified_time DESC LIMIT \(limit)
-            """
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
         defer { sqlite3_finalize(statement) }
-        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
         var threads: [AgentSession] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            let updated = Date(timeIntervalSince1970: Double(sqlite3_column_int64(statement, 3)))
-            let busy = sqlite3_column_int(statement, 4) != 0 && Date().timeIntervalSince(updated) < 15 * 60
-            // One or more file:// addresses, as a JSON list or separated by commas.
-            let workspace = text(2).split(whereSeparator: { "[]\", \n".contains($0) }).first.map(String.init) ?? ""
-            threads.append(AgentSession(source: "antigravity", session: text(0),
-                                        folder: URL(string: workspace)?.lastPathComponent ?? "",
-                                        title: text(1).split(whereSeparator: \.isNewline).first.map(String.init) ?? "",
-                                        state: busy ? .working : .done, updated: updated))
-        }
+        while sqlite3_step(statement) == SQLITE_ROW { threads.append(make(Row(statement: statement))) }
         return threads
     }
 

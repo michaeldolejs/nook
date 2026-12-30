@@ -1,4 +1,4 @@
-# Nook hooks for Claude, Codex and Antigravity
+# Nook hooks for Claude, Codex, Antigravity and OpenCode
 
 Nook shows an alert in the notch when an agent needs you. The agents report in
 through the Nook binary itself (in `~/Applications` if you built it from source):
@@ -22,6 +22,9 @@ through the Nook binary itself (in `~/Applications` if you built it from source)
 - **Antigravity**: adds a `nook` entry to `~/.gemini/config/hooks.json`.
   `PreInvocation` marks the conversation as working, `Stop` as done. It has no
   hook for permission prompts, so Nook cannot tell when Antigravity needs you.
+- **OpenCode**: puts the plugin `opencode-nook.js` into
+  `~/.config/opencode/plugins/nook.js`. It reports work, finished turns,
+  permission prompts and questions. OpenCode loads plugins when it starts.
 
 The Codex wrapper path points into this folder, so the
 folder has to stay where it is.
