@@ -358,7 +358,7 @@ struct SettingsView: View {
                 }
                 LabeledContent("Test") { Button("Show a test notice") { state.testFocus() } }
             } footer: {
-                Text("Do Not Disturb, Work, Sleep and any Focus of your own, whichever device you switch it on.")
+                Text("Do Not Disturb, Work, Sleep and any Focus of your own, whichever device you switch it on. macOS always shows its own bubble too and does not let apps turn it off, so leave this off to see only one.")
             }
         }
     }
