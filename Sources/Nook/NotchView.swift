@@ -129,12 +129,12 @@ private struct CollapsedContent: View {
 
     /// The left icon sits near the edge, mirroring the label on the right.
     /// Only the artwork beside a real notch keeps its slot centred.
-    private var iconHugsEdge: Bool { usesCenter || model.hud != nil || !model.alerts.isEmpty }
+    private var iconHugsEdge: Bool { usesCenter || model.hud != nil }
 
-    /// Music beside a real notch: the cover sits as far from the side as from
+    /// Music or an agent's notice beside a real notch: the cover sits as far from the side as from
     /// the bottom, and the right side mirrors it.
     private var mediaSlots: Bool {
-        !usesCenter && model.showsMedia && model.hud == nil && model.alerts.isEmpty
+        !usesCenter && (model.agentNotice || (model.showsMedia && model.hud == nil))
     }
     private var artworkSize: CGFloat { model.collapsedArtwork }
     private var mediaInset: CGFloat { (model.baseSize.height - artworkSize) / 2 }
@@ -197,10 +197,42 @@ private struct CollapsedContent: View {
             .padding(.horizontal, 4)
     }
 
-    /// An agent's name beside the camera. A long one would be cut off there, and
-    /// the line under the notch already says it in full.
-    @ViewBuilder private func agentLabel(_ name: String) -> some View {
-        if name.count <= 6 { label(name) }
+    /// The right side of an agent's notice: its icon, or the other Mac's, and
+    /// how many are waiting when there are more. The name is in the line.
+    private func noticeIcon(_ name: String, color: NSColor, count: Int = 1) -> some View {
+        HStack(spacing: 2) {
+            symbol(name, color: Color(nsColor: color))
+            if count > 1 {
+                Text("\(count)")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(nsColor: color))
+            }
+        }
+        .fixedSize()
+    }
+
+    private var cover: some View {
+        let size = artworkSize
+        return Artwork(image: media.artwork, size: size, radius: 5)
+            .overlay {
+                // With the agents on the right, the waveform moves onto
+                // the cover; a click on it plays or pauses.
+                if model.agentAppRunning {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(.black.opacity(media.isPlaying ? 0.35 : 0.5))
+                        if media.isPlaying {
+                            PlayingBars(active: true).frame(width: size * 0.5, height: size * 0.45)
+                        } else {
+                            Image(systemName: "pause.fill")
+                                .font(.system(size: size * 0.38, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { media.playPause() }
+                }
+            }
     }
 
     @ViewBuilder private var left: some View {
@@ -216,37 +248,10 @@ private struct CollapsedContent: View {
             }
         case .device:
             symbol("headphones")
-        case .done(let name):
-            // Done in the agent's own colour.
-            symbol("checkmark.circle.fill", color: Color(nsColor: (AgentKind(rawValue: name.lowercased()) ?? .claude).color))
-        case nil:
-            if !model.alerts.isEmpty {
-                // The other Mac's alert shows that Mac; this one's the agent.
-                let kind = AgentKind(rawValue: model.alerts[0].source) ?? .claude
-                symbol(model.alerts[0].host.isEmpty ? kind.symbol : "desktopcomputer", color: Color(nsColor: kind.color))
-            } else if model.showsMedia {
-                let size = artworkSize
-                Artwork(image: media.artwork, size: size, radius: 5)
-                    .overlay {
-                        // With the agents on the right, the waveform moves onto
-                        // the cover; a click on it plays or pauses.
-                        if model.agentAppRunning {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(.black.opacity(media.isPlaying ? 0.35 : 0.5))
-                                if media.isPlaying {
-                                    PlayingBars(active: true).frame(width: size * 0.5, height: size * 0.45)
-                                } else {
-                                    Image(systemName: "pause.fill")
-                                        .font(.system(size: size * 0.38, weight: .bold))
-                                        .foregroundStyle(.white.opacity(0.85))
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture { media.playPause() }
-                        }
-                    }
-            } else if model.workingCount > 0 {
+        case .done, nil:
+            if model.showsCover {
+                cover
+            } else if !model.agentNotice, model.workingCount > 0 {
                 AgentIcon(kind: model.busyAgents.first?.kind ?? .claude, working: true)
             }
         }
@@ -290,15 +295,12 @@ private struct CollapsedContent: View {
         case .device(let name):
             if !usesCenter { label(name) }
         case .done(let name):
-            if !usesCenter { agentLabel(name) }
+            // A checkmark in the agent's own colour.
+            noticeIcon("checkmark.circle.fill", color: (AgentKind(rawValue: name.lowercased()) ?? .claude).color)
         case nil:
             if let alert = model.alerts.first {
-                if usesCenter || model.alerts.count > 1 {
-                    CountBadge(count: model.alerts.count)
-                } else {
-                    // From the other Mac the label names that Mac instead.
-                    if alert.host.isEmpty { agentLabel(alert.displayName) } else { label(alert.host) }
-                }
+                let kind = AgentKind(rawValue: alert.source) ?? .claude
+                noticeIcon(alert.host.isEmpty ? kind.symbol : "desktopcomputer", color: kind.color, count: model.alerts.count)
             } else if model.showsMedia {
                 // Beside the music, the right side tells how the agents are doing.
                 // With an agent app open the right side shows the agents;
@@ -487,19 +489,6 @@ private struct AlertRow: View {
 }
 
 /// How many alerts are waiting for the user.
-private struct CountBadge: View {
-    let count: Int
-
-    var body: some View {
-        Text("\(count)")
-            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-            .foregroundStyle(.black)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 16, minHeight: 16)
-            .background(Capsule().fill(.orange))
-    }
-}
-
 private struct Artwork: View {
     let image: NSImage?
     let size: CGFloat

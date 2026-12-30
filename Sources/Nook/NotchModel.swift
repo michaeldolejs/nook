@@ -168,6 +168,16 @@ final class NotchModel: ObservableObject {
     /// True when the collapsed notch has something to show.
     var isActive: Bool { hud != nil || showsMedia || !alerts.isEmpty || workingCount > 0 }
 
+    /// An agent needs the user or has just finished.
+    var agentNotice: Bool {
+        if case .done = hud { return true }
+        return hud == nil && !alerts.isEmpty
+    }
+
+    /// The cover on the left: while music shows, and beside an agent's notice
+    /// whenever a song is loaded, so the notice does not push the music out.
+    var showsCover: Bool { showsMedia || (agentNotice && hasTrack && Prefs.bool(Prefs.showMedia)) }
+
     /// Width of one side slot next to the centre when collapsed.
     var sideWidth: CGFloat {
         guard isActive else { return 0 }
@@ -176,17 +186,12 @@ final class NotchModel: ObservableObject {
         guard hasPhysicalNotch else { return baseSize.height + 4 }
         switch hud {
         case .device: return 76
-        case .done: return 58
         case .volume, .battery: return 56
-        case nil:
-            // An alert from the other Mac names that Mac, which takes more room.
-            if let alert = alerts.first { return alert.host.isEmpty ? 58 : 84 }
-            // The agent status fits the same slot as the waveform, so the notch
-            // does not grow over the menu bar icons next to it.
-            if showsMedia {
+        case .done, nil:
+            if showsMedia || agentNotice {
                 // Beside a real notch the menu bar icons start close by: just
-                // room for the cover and its inset, nothing to spare.
-                guard hasPhysicalNotch else { return baseSize.height }
+                // room for the cover and its inset, nothing to spare. The words
+                // go on the line underneath.
                 return collapsedArtwork + (baseSize.height - collapsedArtwork) / 2 + 1
             }
             return 40
