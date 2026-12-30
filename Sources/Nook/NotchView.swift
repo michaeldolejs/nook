@@ -740,7 +740,8 @@ private struct ExpandedCorners: View {
         let leading = list ? 14 + 8 + (16 - artwork) / 2 : 20
         let trailing: CGFloat = list ? 14 + 8 : 20
         HStack(spacing: 0) {
-            if model.showsMedia {
+            // The player shows the big cover right below, so only the list gets it.
+            if model.showsMedia, list {
                 Artwork(image: media.artwork, size: artwork, radius: 5)
             }
             Spacer(minLength: 0)
