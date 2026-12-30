@@ -194,13 +194,10 @@ final class NotchModel: ObservableObject {
         case .device: return 76
         case .volume, .battery: return 56
         case .done, .focus, nil:
-            if showsMedia || lineNotice {
-                // Beside a real notch the menu bar icons start close by: just
-                // room for the cover and its inset, nothing to spare. The words
-                // go on the line underneath.
-                return collapsedArtwork + (baseSize.height - collapsedArtwork) / 2 + 1
-            }
-            return 40
+            // Beside a real notch the menu bar icons start close by: just room
+            // for the cover and its inset, nothing to spare. The words go on
+            // the line underneath.
+            return collapsedArtwork + (baseSize.height - collapsedArtwork) / 2 + 1
         }
     }
 

@@ -320,8 +320,10 @@ private struct CollapsedContent: View {
             } else if model.workingCount > 0 {
                 Text("\(model.workingCount)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, 6)
+                    // One agent: its colour, like its icon on the left.
+                    .foregroundStyle(model.busyAgents.count == 1 ? Color(nsColor: model.busyAgents[0].kind.color) : .white.opacity(0.7))
+                    .fixedSize()
+                    .padding(.horizontal, usesCenter ? 6 : 3)
             }
         }
     }
