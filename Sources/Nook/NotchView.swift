@@ -58,7 +58,12 @@ struct NotchView: View {
                         insertion: .blurFade.combined(with: .scale(scale: 0.9, anchor: .top))
                             .animation(.spring(response: 0.42, dampingFraction: 0.86).delay(0.07)),
                         removal: .blurFade.animation(.easeOut(duration: 0.12))))
-            } else {
+            }
+            if model.expanded, model.hasPhysicalNotch {
+                ExpandedCorners(model: model, media: media)
+                    .transition(.blurFade.animation(.easeOut(duration: 0.2)))
+            }
+            if !model.expanded {
                 CollapsedContent(model: model, media: media)
                     .transition(.asymmetric(
                         insertion: .blurFade.animation(.easeOut(duration: 0.22).delay(0.16)),
@@ -160,7 +165,7 @@ private struct CollapsedContent: View {
             center.frame(width: model.centerWidth)
             Color.clear.frame(width: model.sideWidth)
                 .overlay(alignment: mediaSlots ? .trailing : usesCenter ? .trailing : .center) {
-                    right.padding(.trailing, mediaSlots ? mediaInset : usesCenter ? 7 : 0)
+                    right.padding(.trailing, mediaSlots ? 6 : usesCenter ? 7 : 0)
                 }
         }
         .padding(.horizontal, NotchModel.ear)
@@ -623,10 +628,11 @@ private struct PlayPauseBars: View {
 private struct WorkingSparkle: NSViewRepresentable {
     var symbol = "sparkle"
     var color: NSColor = .systemOrange
+    var size: CGFloat = 14
     func makeNSView(context: Context) -> SparkleView { SparkleView(symbol: symbol, color: color) }
     func updateNSView(_ view: SparkleView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: SparkleView, context: Context) -> CGSize? {
-        CGSize(width: 14, height: 14)
+        CGSize(width: size, height: size)
     }
 }
 
@@ -671,20 +677,23 @@ private struct AgentStatus: View {
 
     var body: some View {
         let claude = model.working("claude"), codex = model.working("codex")
-        HStack(spacing: 3) {
+        // The slot beside a real notch is under 30 pt wide: everything here is
+        // sized to fit it, and never squeezed, which would cut the number off.
+        HStack(spacing: 2) {
             // Both at work: both icons, no room for counts. One at work: its
             // icon and how many threads. Nothing: Claude's faint sparkle.
             if claude > 0 && codex > 0 {
-                AgentIcon(source: "claude", working: true)
-                AgentIcon(source: "codex", working: true)
+                AgentIcon(source: "claude", working: true, size: 11)
+                AgentIcon(source: "codex", working: true, size: 11)
             } else if codex > 0 {
-                AgentIcon(source: "codex", working: true)
+                AgentIcon(source: "codex", working: true, size: 12)
                 count(codex, source: "codex")
             } else {
-                AgentIcon(source: "claude", working: claude > 0)
+                AgentIcon(source: "claude", working: claude > 0, size: 12)
                 if claude > 0 { count(claude, source: "claude") }
             }
         }
+        .fixedSize()
         .animation(.easeOut(duration: 0.2), value: claude + codex * 100)
     }
 
@@ -699,18 +708,48 @@ private struct AgentStatus: View {
 private struct AgentIcon: View {
     let source: String
     let working: Bool
+    var size: CGFloat = 14
 
     static func color(_ source: String) -> NSColor { source == "codex" ? .systemBlue : .systemOrange }
 
     var body: some View {
         let symbol = source == "codex" ? "chevron.left.forwardslash.chevron.right" : "sparkle"
         if working {
-            WorkingSparkle(symbol: symbol, color: Self.color(source))
+            WorkingSparkle(symbol: symbol, color: Self.color(source), size: size)
         } else {
             Image(systemName: symbol)
                 .font(.system(size: source == "codex" ? 10 : 12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.3))
         }
+    }
+}
+
+// MARK: Corners
+
+/// Beside the camera in the open panel: the cover on the left, the agents on
+/// the right, just as in the closed notch. In the thread list they line up
+/// with the row icons and the times.
+private struct ExpandedCorners: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var media: MediaController
+
+    var body: some View {
+        let artwork = model.collapsedArtwork
+        let list = model.panel == .agents
+        // Thread list: rows sit 14 + 8 pt in, their 16 pt icon column is centred on it.
+        let leading = list ? 14 + 8 + (16 - artwork) / 2 : 20
+        let trailing: CGFloat = list ? 14 + 8 : 20
+        HStack(spacing: 0) {
+            if model.showsMedia {
+                Artwork(image: media.artwork, size: artwork, radius: 5)
+            }
+            Spacer(minLength: 0)
+            AgentStatus(model: model)
+        }
+        .padding(.leading, leading)
+        .padding(.trailing, trailing)
+        .frame(width: model.expandedSize.width, height: model.baseSize.height)
+        .allowsHitTesting(false)
     }
 }
 
