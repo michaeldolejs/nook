@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Connects Claude Code and Codex to Nook. Backs up both config files first.
+"""Connects Claude Code, Codex and Antigravity to Nook. Backs up config files first.
 
 Claude: adds alert and clear hooks to ~/.claude/settings.json.
 Codex:  wraps the existing `notify` command in ~/.codex/config.toml so both run.
+Antigravity: adds a "nook" entry to ~/.gemini/config/hooks.json, if Antigravity is used.
 """
 import json, os, re, shutil, sys, time
 
@@ -80,3 +81,26 @@ if os.path.exists(path):
         text = text[:match.start()] + line + text[match.end():] if match else line + "\n" + text
         open(path, "w").write(text)
         print("Codex: notify wrapped")
+
+# Antigravity
+folder = f"{home}/.gemini/config"
+if os.path.isdir(folder):
+    path = f"{folder}/hooks.json"
+    config = json.load(open(path)) if os.path.exists(path) and os.path.getsize(path) else {}
+    # Antigravity waits for each hook and reads JSON back; {} means "carry on".
+    def command(flag):
+        return {"type": "command", "command": f'"{nook}" --{flag} antigravity > /dev/null 2>&1; echo "{{}}"', "timeout": 5}
+    # The model is called: at work. The loop ends: done. Permission prompts have
+    # no hook, and one before every tool could change what Antigravity allows.
+    entry = {"PreInvocation": [command("clear")], "Stop": [command("done")]}
+    # Turned off by hand stays off.
+    if config.get("nook", {}).get("enabled") is False:
+        entry["enabled"] = False
+    if config.get("nook") == entry:
+        print("Antigravity: already connected")
+    else:
+        if os.path.exists(path):
+            shutil.copy(path, f"{path}.bak-{stamp}")
+        config["nook"] = entry
+        json.dump(config, open(path, "w"), indent=2, ensure_ascii=False)
+        print("Antigravity: hooks added")

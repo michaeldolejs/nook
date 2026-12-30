@@ -41,6 +41,7 @@ enum Prefs {
     static let shareAcrossMacs = "shareAcrossMacs"
     static let followClaude = "followClaude"
     static let followCodex = "followCodex"
+    static let followAntigravity = "followAntigravity"
     static let threadLimit = "threadLimit"
     static let doneDuration = "doneDuration"
     static let doneSound = "doneSound"
@@ -87,6 +88,7 @@ enum Prefs {
             shareAcrossMacs: true,
             followClaude: true,
             followCodex: true,
+            followAntigravity: true,
             threadLimit: 12.0,
             doneDuration: 3.0,
             doneSound: false,
@@ -95,8 +97,8 @@ enum Prefs {
         ])
     }
 
-    /// Whether the user wants to see this agent ("claude" or "codex") at all.
-    static func follows(_ source: String) -> Bool { bool(source == "codex" ? followCodex : followClaude) }
+    /// Whether the user wants to see this agent at all.
+    static func follows(_ source: String) -> Bool { AgentKind(rawValue: source).map { bool($0.followKey) } ?? true }
 
     static func bool(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
     static func double(_ key: String) -> Double { UserDefaults.standard.double(forKey: key) }

@@ -1,4 +1,4 @@
-# Nook hooks for Claude and Codex
+# Nook hooks for Claude, Codex and Antigravity
 
 Nook shows an alert in the notch when an agent needs you. The agents report in
 through the Nook binary itself (in `~/Applications` if you built it from source):
@@ -8,7 +8,7 @@ through the Nook binary itself (in `~/Applications` if you built it from source)
     /Applications/Nook.app/Contents/MacOS/Nook --notify claude "Any text"
     /Applications/Nook.app/Contents/MacOS/Nook --clear claude       # resolved
 
-`python3 hooks/install.py` wires both up and backs up the config files first:
+`python3 hooks/install.py` wires them up and backs up the config files first:
 
 - **Claude Code**: adds hooks to `~/.claude/settings.json`. `Notification`,
   `PermissionRequest` and `PreToolUse` (for questions and plans) raise the
@@ -19,6 +19,9 @@ through the Nook binary itself (in `~/Applications` if you built it from source)
   one is kept and wrapped by `hooks/codex-notify.sh`, which calls Nook and then
   the original command. Codex only reports "turn finished", so its alert
   clears when you switch to the Codex app, click the alert or dismiss it.
+- **Antigravity**: adds a `nook` entry to `~/.gemini/config/hooks.json`.
+  `PreInvocation` marks the conversation as working, `Stop` as done. It has no
+  hook for permission prompts, so Nook cannot tell when Antigravity needs you.
 
 The Codex wrapper path points into this folder, so the
 folder has to stay where it is.

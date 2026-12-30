@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 /// What happened to the battery.
-enum BatteryEvent {
+enum BatteryEvent: String {
     case connected, disconnected, low, charged
 
     var title: String {
@@ -126,10 +126,17 @@ final class NotchModel: ObservableObject {
     }
 
     var workingCount: Int { threads.filter { $0.state == .working }.count }
-    func working(_ source: String) -> Int { threads.filter { $0.source == source && $0.state == .working }.count }
-    /// Claude and Codex threads together in one list; about six show at once.
+    /// How many threads each agent has at work; agents at rest are left out.
+    var busyAgents: [(kind: AgentKind, count: Int)] {
+        let working = threads.filter { $0.state == .working }
+        return AgentKind.allCases.compactMap { kind in
+            let count = working.filter { $0.source == kind.rawValue }.count
+            return count > 0 ? (kind, count) : nil
+        }
+    }
+    /// All agents' threads together in one list; about six show at once.
     var threadListHeight: CGFloat { CGFloat(max(1, min(threads.count, 6))) * Self.threadRowHeight }
-    /// Who is at work, for the label: "Claude", "Codex" or "Agents".
+    /// Who is at work, for the label: one agent's name or "Agents".
     var workingName: String {
         let sources = Set(threads.filter { $0.state == .working }.map(\.source))
         if sources.count == 1, let one = sources.first { return AgentBridge.displayName(for: one) }

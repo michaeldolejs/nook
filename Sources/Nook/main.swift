@@ -30,6 +30,8 @@ enum Debug {
     static let startExpanded = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] != nil
     /// NOOK_DEBUG_EXPANDED=agents opens the thread list instead of the player.
     static let startWithThreads = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] == "agents"
+    /// NOOK_DEBUG_BATTERY=low (or charged, connected, disconnected) shows that notice at start.
+    static let batteryEvent = ProcessInfo.processInfo.environment["NOOK_DEBUG_BATTERY"].flatMap(BatteryEvent.init)
     /// NOOK_DEBUG_SETTINGS=Battery opens the settings window on that pane.
     static let settingsPane = ProcessInfo.processInfo.environment["NOOK_DEBUG_SETTINGS"].flatMap(SettingsView.Pane.init)
 }
@@ -79,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         model.panel = Debug.startWithThreads ? .agents : .player
         model.expanded = Debug.startExpanded
+        if let event = Debug.batteryEvent {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.batteryChanged(self.battery.level, event) }
+        }
         if Debug.settingsPane != nil { DispatchQueue.main.async { self.openSettings() } }
 
         media.start()
@@ -345,11 +350,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Whether Claude or Codex is open.
+    /// Whether a followed agent is open.
     @objc private func updateAgentApps() {
-        var ids = Set<String>()
-        if Prefs.follows("claude") { ids.insert("com.anthropic.claudefordesktop") }
-        if Prefs.follows("codex") { ids.insert("com.openai.codex") }
+        let ids = Set(AgentKind.allCases.filter { Prefs.follows($0.rawValue) }.flatMap(\.appIDs))
         let running = NSWorkspace.shared.runningApplications.contains { ids.contains($0.bundleIdentifier ?? "") }
         if model.agentAppRunning != running { model.agentAppRunning = running }
     }

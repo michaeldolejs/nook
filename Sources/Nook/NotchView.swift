@@ -197,6 +197,12 @@ private struct CollapsedContent: View {
             .padding(.horizontal, 4)
     }
 
+    /// An agent's name beside the camera. A long one would be cut off there, and
+    /// the line under the notch already says it in full.
+    @ViewBuilder private func agentLabel(_ name: String) -> some View {
+        if name.count <= 6 { label(name) }
+    }
+
     @ViewBuilder private var left: some View {
         switch model.hud {
         case .volume(let value, let muted):
@@ -211,8 +217,8 @@ private struct CollapsedContent: View {
         case .device:
             symbol("headphones")
         case .done(let name):
-            // Done in the agent's colour: Claude orange, Codex blue.
-            symbol("checkmark.circle.fill", color: Color(nsColor: AgentIcon.color(name == "Codex" ? "codex" : "claude")))
+            // Done in the agent's own colour.
+            symbol("checkmark.circle.fill", color: Color(nsColor: (AgentKind(rawValue: name.lowercased()) ?? .claude).color))
         case nil:
             if !model.alerts.isEmpty {
                 // The other Mac's alert shows that Mac; this one's the sparkle.
@@ -240,7 +246,7 @@ private struct CollapsedContent: View {
                         }
                     }
             } else if model.workingCount > 0 {
-                AgentIcon(source: model.working("claude") > 0 ? "claude" : "codex", working: true)
+                AgentIcon(kind: model.busyAgents.first?.kind ?? .claude, working: true)
             }
         }
     }
@@ -283,18 +289,18 @@ private struct CollapsedContent: View {
         case .device(let name):
             if !usesCenter { label(name) }
         case .done(let name):
-            if !usesCenter { label(name) }
+            if !usesCenter { agentLabel(name) }
         case nil:
             if let alert = model.alerts.first {
                 if usesCenter || model.alerts.count > 1 {
                     CountBadge(count: model.alerts.count)
                 } else {
                     // From the other Mac the label names that Mac instead.
-                    label(alert.host.isEmpty ? alert.displayName : alert.host)
+                    if alert.host.isEmpty { agentLabel(alert.displayName) } else { label(alert.host) }
                 }
             } else if model.showsMedia {
                 // Beside the music, the right side tells how the agents are doing.
-                // With Claude or Codex open the right side shows the agents;
+                // With an agent app open the right side shows the agents;
                 // otherwise the waveform.
                 if model.agentAppRunning {
                     AgentStatus(model: model)
@@ -695,49 +701,44 @@ private struct AgentStatus: View {
     @ObservedObject var model: NotchModel
 
     var body: some View {
-        let claude = model.working("claude"), codex = model.working("codex")
+        let busy = model.busyAgents
         // The slot beside a real notch is under 30 pt wide: everything here is
         // sized to fit it, and never squeezed, which would cut the number off.
-        HStack(spacing: 2) {
-            // Both at work: both icons, no room for counts. One at work: its
-            // icon and how many threads. Nothing: Claude's faint sparkle.
-            if claude > 0 && codex > 0 {
-                AgentIcon(source: "claude", working: true, size: 11)
-                AgentIcon(source: "codex", working: true, size: 11)
-            } else if codex > 0 {
-                AgentIcon(source: "codex", working: true, size: 12)
-                count(codex, source: "codex")
-            } else {
-                AgentIcon(source: "claude", working: claude > 0, size: 12)
-                if claude > 0 { count(claude, source: "claude") }
+        HStack(spacing: busy.count > 2 ? 3 : 2) {
+            // One at work: its icon and how many threads. Two: both icons, no
+            // room for counts. More: a dot in each colour. None: a faint sparkle.
+            switch busy.count {
+            case 0:
+                AgentIcon(kind: .claude, working: false, size: 12)
+            case 1:
+                AgentIcon(kind: busy[0].kind, working: true, size: 12)
+                Text("\(busy[0].count)")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(nsColor: busy[0].kind.color))
+            case 2:
+                ForEach(busy, id: \.kind) { AgentIcon(kind: $0.kind, working: true, size: 11) }
+            default:
+                ForEach(busy, id: \.kind) { WorkingSparkle(symbol: "circle.fill", color: $0.kind.color, size: 6) }
             }
         }
         .fixedSize()
-        .animation(.easeOut(duration: 0.2), value: claude + codex * 100)
-    }
-
-    private func count(_ n: Int, source: String) -> some View {
-        Text("\(n)")
-            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            .foregroundStyle(Color(nsColor: AgentIcon.color(source)))
+        .animation(.easeOut(duration: 0.2), value: busy.map { "\($0.kind)\($0.count)" })
     }
 }
 
-/// Claude's orange sparkle or Codex's blue mark, breathing while at work.
+/// The agent's mark in its colour, breathing while at work.
 private struct AgentIcon: View {
-    let source: String
+    let kind: AgentKind
     let working: Bool
     var size: CGFloat = 14
 
-    static func color(_ source: String) -> NSColor { source == "codex" ? .systemBlue : .systemOrange }
-
     var body: some View {
-        let symbol = source == "codex" ? "chevron.left.forwardslash.chevron.right" : "sparkle"
         if working {
-            WorkingSparkle(symbol: symbol, color: Self.color(source), size: size)
+            // A view of its own per agent: the drawn symbol is fixed once made.
+            WorkingSparkle(symbol: kind.symbol, color: kind.color, size: size).id(kind)
         } else {
-            Image(systemName: symbol)
-                .font(.system(size: source == "codex" ? 10 : 12, weight: .semibold))
+            Image(systemName: kind.symbol)
+                .font(.system(size: kind == .claude ? 12 : 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.3))
         }
     }
@@ -775,7 +776,7 @@ private struct ExpandedCorners: View {
 
 // MARK: Threads
 
-/// Expanded list of Claude and Codex threads: what each one is doing.
+/// Expanded list of the agents' threads: what each one is doing.
 private struct ThreadList: View {
     @ObservedObject var model: NotchModel
 
@@ -789,7 +790,7 @@ private struct ThreadList: View {
                         .foregroundStyle(.white.opacity(0.5))
                         .frame(height: NotchModel.threadRowHeight)
                 }
-                // One list: Claude and Codex together, newest first.
+                // One list: all agents together, newest first.
                 ForEach(threads) { thread in
                     ThreadRow(model: model, thread: thread)
                 }
@@ -835,14 +836,14 @@ private struct ThreadRow: View {
 
     @ViewBuilder private var icon: some View {
         switch thread.state {
-        case .working: AgentIcon(source: thread.source, working: true)
+        case .working: AgentIcon(kind: AgentKind(rawValue: thread.source) ?? .claude, working: true)
         case .waiting:
             Image(systemName: "exclamationmark.circle.fill")
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange)
         case .done:
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color(nsColor: AgentIcon.color(thread.source)).opacity(0.85))
+                .foregroundStyle(Color(nsColor: (AgentKind(rawValue: thread.source) ?? .claude).color).opacity(0.85))
         }
     }
 

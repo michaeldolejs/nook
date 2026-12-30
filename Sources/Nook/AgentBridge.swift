@@ -1,6 +1,6 @@
 import AppKit
 
-/// An alert from Claude or Codex that it needs something.
+/// An alert from an agent that it needs something.
 struct AgentAlert: Identifiable, Equatable {
     let id = UUID()
     let source: String
@@ -15,19 +15,19 @@ struct AgentAlert: Identifiable, Equatable {
     var title: String { host.isEmpty ? displayName : "\(displayName) · \(host)" }
 
     var displayName: String {
-        switch source {
-        case "claude": return "Claude"
-        case "codex": return "Codex"
-        default: return source.capitalized
-        }
+        AgentKind(rawValue: source)?.name ?? source.capitalized
     }
 
     /// Apps to bring forward when the alert is clicked.
     var bundleIDs: [String] {
         switch source {
-        case "claude": return ["com.anthropic.claudefordesktop"]
         case "codex": return ["com.openai.codex", "com.openai.chat"]
-        default: return []
+        case "antigravity":
+            // The app and the IDE are separate; the one already open comes first.
+            let ids = AgentKind.antigravity.appIDs
+            let open = ids.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+            return open + ids.filter { !open.contains($0) }
+        default: return AgentKind(rawValue: source)?.appIDs ?? []
         }
     }
 
@@ -57,7 +57,7 @@ struct AgentAlert: Identifiable, Equatable {
     }
 }
 
-/// One Claude or Codex thread and what it is doing.
+/// One agent thread and what it is doing.
 struct AgentSession: Identifiable, Equatable {
     enum State: String {
         case waiting, working, done
@@ -84,7 +84,7 @@ struct AgentSession: Identifiable, Equatable {
     }
 }
 
-/// Bridge between the command line (Claude and Codex hooks) and the running app.
+/// Bridge between the command line (the agents' hooks) and the running app.
 ///
 ///     Nook --hook claude            hook JSON arrives on standard input
 ///     Nook --hook codex '{…}'       JSON arrives as the last argument
@@ -204,7 +204,8 @@ enum AgentBridge {
     }
 
     private static func session(from json: [String: Any]) -> String {
-        json["session_id"] as? String ?? json["thread-id"] as? String ?? ""
+        json["session_id"] as? String ?? json["thread-id"] as? String
+            ?? json["conversationId"] as? String ?? ""
     }
 
     private static func postFinished(source: String, json: [String: Any]) {
@@ -218,8 +219,8 @@ enum AgentBridge {
     private static func details(from json: [String: Any]) -> [String: String] {
         var out: [String: String] = [:]
         if let cwd = json["cwd"] as? String, !cwd.isEmpty { out["folder"] = URL(fileURLWithPath: cwd).lastPathComponent }
-        // Claude: the prompt just sent. Codex: the last message the user typed.
-        let prompt = json["prompt"] as? String ?? (json["input-messages"] as? [String])?.last ?? ""
+        // Claude: the prompt just sent. Codex and Antigravity: the last message the user typed.
+        let prompt = json["prompt"] as? String ?? json["lastUserInput"] as? String ?? (json["input-messages"] as? [String])?.last ?? ""
         let line = prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         if !line.isEmpty { out["prompt"] = String(line.prefix(160)) }
         return out

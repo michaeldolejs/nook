@@ -52,6 +52,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.shareAcrossMacs) private var shareAcrossMacs = true
     @AppStorage(Prefs.followClaude) private var followClaude = true
     @AppStorage(Prefs.followCodex) private var followCodex = true
+    @AppStorage(Prefs.followAntigravity) private var followAntigravity = true
     @AppStorage(Prefs.threadLimit) private var threadLimit = 12.0
     @AppStorage(Prefs.doneDuration) private var doneDuration = 3.0
     @AppStorage(Prefs.doneSound) private var doneSound = false
@@ -65,7 +66,7 @@ struct SettingsView: View {
         case sound = "Sound & Devices"
         case battery = "Battery"
         case playing = "Now Playing"
-        case agents = "Claude & Codex"
+        case agents = "Agents"
 
         var id: String { rawValue }
         var title: String { rawValue }
@@ -313,6 +314,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Claude", isOn: $followClaude)
                 Toggle("Codex", isOn: $followCodex)
+                Toggle("Antigravity", isOn: $followAntigravity)
             } header: {
                 Text("Follow")
             }
@@ -346,7 +348,7 @@ struct SettingsView: View {
             } header: {
                 Text("Alerts")
             } footer: {
-                Text("An alert takes the place of music in the notch and stays until it is resolved: the agent carries on, you click the alert, or you dismiss it. Alerts are sent by hooks, see hooks/README.md in the project folder.")
+                Text("An alert takes the place of music in the notch and stays until it is resolved: the agent carries on, you click the alert, or you dismiss it. Alerts are sent by hooks, see hooks/README.md in the project folder. Antigravity only reports when it works and when it finishes, not when it needs you.")
             }
             Section {
                 Button("Send a test alert") {

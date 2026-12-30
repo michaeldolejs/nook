@@ -1,8 +1,8 @@
 import Foundation
 import SQLite3
 
-/// The most recent Claude and Codex threads, read from the apps' own records:
-/// Claude keeps one file per Code session, Codex a database of threads.
+/// The most recent threads of every agent, read from the apps' own records:
+/// Claude keeps one file per Code session, Codex and Antigravity a database of threads.
 /// Read in the background, newest files first, so it stays cheap.
 enum RecentThreads {
     /// Per app; matches the longest list the settings allow.
@@ -12,6 +12,7 @@ enum RecentThreads {
         // Each app keeps its own share of the list.
         Array(claude().sorted { $0.updated > $1.updated }.prefix(limit))
             + Array(codex().sorted { $0.updated > $1.updated }.prefix(limit))
+            + Array(antigravity().sorted { $0.updated > $1.updated }.prefix(limit))
     }
 
     private static func claude() -> [AgentSession] {
@@ -85,6 +86,50 @@ enum RecentThreads {
             threads.append(AgentSession(source: "codex", session: text(0),
                                         folder: cwd.isEmpty ? "" : URL(fileURLWithPath: cwd).lastPathComponent,
                                         title: text(1), state: busy ? .working : .done, updated: updated))
+        }
+        return threads
+    }
+
+    /// Antigravity and its IDE each keep a database of conversations, which also
+    /// says whether the agent is still busy.
+    private static func antigravity() -> [AgentSession] {
+        ["antigravity", "antigravity-ide"].flatMap { folder -> [AgentSession] in
+            let file = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".gemini/\(folder)/conversation_summaries.db")
+            guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+            // While the app is closed its write-ahead files may be missing, and
+            // then only a file declared unchanging opens read-only.
+            let closed = !FileManager.default.fileExists(atPath: file.path + "-shm")
+            return conversations(in: file.absoluteString + (closed ? "?immutable=1" : ""))
+        }
+    }
+
+    private static func conversations(in uri: String) -> [AgentSession] {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 200)
+        // Conversations with a parent are the agent's own helpers.
+        let sql = """
+            SELECT conversation_id, COALESCE(NULLIF(title, ''), preview), workspace_uris,
+                   CAST(strftime('%s', last_modified_time) AS INTEGER), not_fully_idle AND NOT killed
+            FROM conversation_summaries WHERE parent_conversation_id = ''
+            ORDER BY last_modified_time DESC LIMIT \(limit)
+            """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(statement) }
+        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
+        var threads: [AgentSession] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let updated = Date(timeIntervalSince1970: Double(sqlite3_column_int64(statement, 3)))
+            let busy = sqlite3_column_int(statement, 4) != 0 && Date().timeIntervalSince(updated) < 15 * 60
+            // One or more file:// addresses, as a JSON list or separated by commas.
+            let workspace = text(2).split(whereSeparator: { "[]\", \n".contains($0) }).first.map(String.init) ?? ""
+            threads.append(AgentSession(source: "antigravity", session: text(0),
+                                        folder: URL(string: workspace)?.lastPathComponent ?? "",
+                                        title: text(1).split(whereSeparator: \.isNewline).first.map(String.init) ?? "",
+                                        state: busy ? .working : .done, updated: updated))
         }
         return threads
     }
