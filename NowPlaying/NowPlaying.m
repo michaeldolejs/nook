@@ -26,55 +26,78 @@ static void *fn(NSString *name) { return CFBundleGetFunctionPointerForName(bundl
 static dispatch_queue_t queue;
 static NSString *lastLine = @"";
 
-static void emit(NSDictionary *info, NSString *bundleID, NSString *parentID) {
+typedef void (*ClientsFn)(dispatch_queue_t, void (^)(NSArray *));
+typedef id (*OriginFn)(void);
+typedef CFTypeRef (*PathFn)(id, id, id);
+typedef void (*PlayerInfoFn)(CFTypeRef, bool, dispatch_queue_t, void (^)(NSDictionary *, id));
+typedef void (*PlayerStateFn)(CFTypeRef, dispatch_queue_t, void (^)(unsigned));
+typedef void (*SendToPlayerFn)(unsigned, NSDictionary *, CFTypeRef, unsigned, dispatch_queue_t, void (^)(unsigned, id));
+
+static NSDictionary *describe(NSDictionary *info, NSString *bundleID, NSString *parentID, bool playing) {
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
-    NSString *title = info[@"kMRMediaRemoteNowPlayingInfoTitle"] ?: @"";
-    out[@"title"] = title;
+    out[@"title"] = info[@"kMRMediaRemoteNowPlayingInfoTitle"] ?: @"";
     out[@"artist"] = info[@"kMRMediaRemoteNowPlayingInfoArtist"] ?: @"";
     out[@"album"] = info[@"kMRMediaRemoteNowPlayingInfoAlbum"] ?: @"";
     out[@"duration"] = info[@"kMRMediaRemoteNowPlayingInfoDuration"] ?: @0;
     double rate = [info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"] doubleValue];
-    out[@"playing"] = @(rate > 0);
     double elapsed = [info[@"kMRMediaRemoteNowPlayingInfoElapsedTime"] doubleValue];
     NSDate *stamp = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
     if ([stamp isKindOfClass:NSDate.class] && rate > 0) elapsed += -stamp.timeIntervalSinceNow * rate;
     out[@"elapsed"] = @(elapsed);
+    out[@"playing"] = @(playing);
     out[@"bundle"] = bundleID ?: @"";
     out[@"parent"] = parentID ?: @"";
-    // A line only when something besides the clock changed (the cover can
-    // arrive a moment after the title). Each line carries the cover, so Nook
-    // can pick it up whenever it starts listening to a player.
-    NSString *identity = [NSString stringWithFormat:@"%@|%@|%@|%@", out[@"bundle"], title, out[@"artist"], out[@"album"]];
     NSData *art = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
     if (art.length) out[@"artwork"] = [art base64EncodedStringWithOptions:0];
-    NSString *line = [NSString stringWithFormat:@"%@|%@|%@|%lu", identity, out[@"playing"], out[@"duration"], (unsigned long)art.length];
-    if ([line isEqualToString:lastLine]) return;
-    lastLine = line;
-    NSData *json = [NSJSONSerialization dataWithJSONObject:out options:0 error:nil];
-    if (!json) return;
-    fwrite(json.bytes, 1, json.length, stdout);
-    fputc('\n', stdout);
-    fflush(stdout);
+    out[@"artworkSize"] = @(art.length);
+    return out;
 }
 
+// Every player macOS knows of, with what it plays, as one JSON line:
+// {"players": [...]}. A line only when something besides the clock changed;
+// each carries the covers, so Nook can pick them up whenever it starts.
 static void poll(void) {
-    GetInfoFn getInfo = fn(@"MRMediaRemoteGetNowPlayingInfo");
-    GetClientFn getClient = fn(@"MRMediaRemoteGetNowPlayingClient");
+    ClientsFn clients = fn(@"MRMediaRemoteGetNowPlayingClients");
     ClientBundleFn bundleOf = fn(@"MRNowPlayingClientGetBundleIdentifier");
     ClientBundleFn parentOf = fn(@"MRNowPlayingClientGetParentAppBundleIdentifier");
-    if (!getInfo) return;
-    void (^withClient)(NSString *, NSString *) = ^(NSString *bundleID, NSString *parentID) {
-        getInfo(queue, ^(NSDictionary *info) { emit(info ?: @{}, bundleID, parentID); });
-    };
-    if (getClient && bundleOf) {
-        getClient(queue, ^(id client) {
-            NSString *b = client ? (__bridge NSString *)bundleOf(client) : nil;
-            NSString *p = client && parentOf ? (__bridge NSString *)parentOf(client) : nil;
-            withClient(b, p);
+    OriginFn origin = fn(@"MRMediaRemoteGetLocalOrigin");
+    PathFn makePath = fn(@"MRNowPlayingPlayerPathCreate");
+    PlayerInfoFn infoOf = fn(@"MRMediaRemoteGetNowPlayingInfoForPlayer");
+    PlayerStateFn stateOf = fn(@"MRMediaRemoteGetPlaybackStateForPlayer");
+    if (!clients || !bundleOf || !origin || !makePath || !infoOf || !stateOf) return;
+    clients(queue, ^(NSArray *list) {
+        NSMutableArray *players = [NSMutableArray array];
+        dispatch_group_t group = dispatch_group_create();
+        for (id client in list) {
+            NSString *b = (__bridge NSString *)bundleOf(client);
+            NSString *p = parentOf ? (__bridge NSString *)parentOf(client) : nil;
+            CFTypeRef path = makePath(origin(), client, nil);
+            if (!path) continue;
+            __block unsigned state = 0;
+            __block NSDictionary *info = nil;
+            dispatch_group_enter(group);
+            stateOf(path, queue, ^(unsigned s) { state = s; dispatch_group_leave(group); });
+            dispatch_group_enter(group);
+            infoOf(path, true, queue, ^(NSDictionary *d, id artwork) { info = d; dispatch_group_leave(group); });
+            dispatch_group_notify(group, queue, ^{
+                // 1 is playing; a player with nothing loaded is left out.
+                NSDictionary *d = describe(info ?: @{}, b, p, state == 1);
+                @synchronized (players) { if ([d[@"title"] length]) [players addObject:d]; }
+            });
+        }
+        dispatch_group_notify(group, queue, ^{
+            NSMutableString *key = [NSMutableString string];
+            for (NSDictionary *d in players)
+                [key appendFormat:@"%@|%@|%@|%@|%@|%@;", d[@"bundle"], d[@"title"], d[@"artist"], d[@"playing"], d[@"duration"], d[@"artworkSize"]];
+            if ([key isEqualToString:lastLine]) return;
+            lastLine = key;
+            NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"players": players} options:0 error:nil];
+            if (!json) return;
+            fwrite(json.bytes, 1, json.length, stdout);
+            fputc('\n', stdout);
+            fflush(stdout);
         });
-    } else {
-        withClient(nil, nil);
-    }
+    });
 }
 
 // Streams changes as JSON lines until Nook closes the pipe.
@@ -100,7 +123,8 @@ void nook_stream(void) {
     CFRunLoopRun();
 }
 
-// One command from NOOK_NP_COMMAND: toggle, next, previous, or seek:<seconds>.
+// One command from NOOK_NP_COMMAND: toggle, play, pause, next, previous or
+// seek:<seconds>; to one player when NOOK_NP_TARGET names its bundle identifier.
 void nook_send(void) {
     const char *raw = getenv("NOOK_NP_COMMAND");
     NSString *cmd = raw ? @(raw) : @"";
@@ -108,10 +132,30 @@ void nook_send(void) {
         SetElapsedFn set = fn(@"MRMediaRemoteSetElapsedTime");
         if (set) set([[cmd substringFromIndex:5] doubleValue]);
     } else {
-        SendFn send = fn(@"MRMediaRemoteSendCommand");
-        int code = [cmd isEqualToString:@"next"] ? 4 : [cmd isEqualToString:@"previous"] ? 5 : 2;
-        if (send) send(code, nil);
+        int code = [cmd isEqualToString:@"next"] ? 4 : [cmd isEqualToString:@"previous"] ? 5
+                 : [cmd isEqualToString:@"pause"] ? 1 : [cmd isEqualToString:@"play"] ? 0 : 2;
+        const char *target = getenv("NOOK_NP_TARGET");
+        if (target && *target) {
+            // One player only, by its bundle identifier.
+            ClientsFn clients = fn(@"MRMediaRemoteGetNowPlayingClients");
+            ClientBundleFn bundleOf = fn(@"MRNowPlayingClientGetBundleIdentifier");
+            OriginFn origin = fn(@"MRMediaRemoteGetLocalOrigin");
+            PathFn makePath = fn(@"MRNowPlayingPlayerPathCreate");
+            SendToPlayerFn sendTo = fn(@"MRMediaRemoteSendCommandToPlayer");
+            NSString *wanted = @(target);
+            dispatch_queue_t q = dispatch_queue_create("nook.nowplaying.send", DISPATCH_QUEUE_SERIAL);
+            if (clients && bundleOf && origin && makePath && sendTo) clients(q, ^(NSArray *list) {
+                for (id client in list) {
+                    if (![(__bridge NSString *)bundleOf(client) isEqualToString:wanted]) continue;
+                    CFTypeRef path = makePath(origin(), client, nil);
+                    if (path) sendTo(code, nil, path, 0, q, ^(unsigned error, id statuses) {});
+                }
+            });
+        } else {
+            SendFn send = fn(@"MRMediaRemoteSendCommand");
+            if (send) send(code, nil);
+        }
     }
     // The command is delivered asynchronously: stay alive until it is out.
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.8]];
 }

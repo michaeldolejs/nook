@@ -44,6 +44,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.musicSource) private var musicSource = "spotify"
     @AppStorage(Prefs.anyPlayer) private var anyPlayer = false
     @AppStorage(Prefs.mediaIdle) private var mediaIdle = 3.0
+    @AppStorage(Prefs.keepPaused) private var keepPaused = true
     @AppStorage(Prefs.showTrackChange) private var showTrackChange = true
     @AppStorage(Prefs.hoverTitleOnly) private var hoverTitleOnly = true
     @AppStorage(Prefs.showVolume) private var showVolume = false
@@ -414,7 +415,10 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 Toggle("Show what is playing when collapsed", isOn: $showMedia)
                 if showMedia {
-                    slider("Hide after pausing for", value: $mediaIdle, range: 0...30, unit: "s", digits: 0)
+                    Toggle("Keep paused music in the notch", isOn: $keepPaused)
+                    if !keepPaused {
+                        slider("Hide after pausing for", value: $mediaIdle, range: 0...30, unit: "s", digits: 0)
+                    }
                     Toggle("Show a new song’s title under the notch", isOn: $showTrackChange)
                     if showTrackChange {
                         slider("Show the title for", value: $trackDuration, range: 1...8, unit: "s", digits: 1)

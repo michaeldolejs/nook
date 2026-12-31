@@ -27,6 +27,14 @@ final class MediaController: ObservableObject {
             let choice = Prefs.string(Prefs.musicSource)
             return choice == "both" || choice == (self == .spotify ? "spotify" : "music")
         }
+        init?(bundle: String) {
+            switch bundle {
+            case "com.spotify.client": self = .spotify
+            case "com.apple.Music": self = .music
+            default: return nil
+            }
+        }
+
         var isRunning: Bool {
             self == .system || !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
         }
@@ -37,6 +45,17 @@ final class MediaController: ObservableObject {
     @Published var isPlaying = false
     @Published var artwork: NSImage?
     @Published var source: Source?
+    /// Every player the system knows of that is playing right now (with the
+    /// "other players" option on), so they can be paused one by one.
+    @Published var playingElsewhere: [Player] = []
+
+    struct Player: Identifiable, Equatable {
+        let bundle: String
+        let app: String
+        let title: String
+        let artist: String
+        var id: String { bundle }
+    }
     /// Track length in seconds, and the last known position with the time it was valid.
     @Published var duration: Double = 0
     @Published private var anchorPosition: Double = 0
@@ -50,6 +69,8 @@ final class MediaController: ObservableObject {
     /// The app behind the system's Now Playing (its parent app for a web player).
     private var systemApp = ""
     private var systemIdentity = ""
+    /// The player shown, so commands go to it and not to whatever macOS picks.
+    private var systemPlayer = ""
 
     func start() {
         for src in [Source.spotify, .music] {
@@ -105,7 +126,7 @@ final class MediaController: ObservableObject {
         guard let src = source, src.isRunning, duration > 0 else { return }
         let target = min(max(0, seconds), duration)
         setPosition(target)
-        if src == .system { return system.send("seek:\(target)") }
+        if src == .system { return system.send("seek:\(target)", to: systemPlayer) }
         run("tell application \"\(src.rawValue)\" to set player position to \(Int(target))") { _ in }
     }
 
@@ -138,7 +159,7 @@ final class MediaController: ObservableObject {
     private func command(_ cmd: String) {
         guard let src = source, src.isRunning else { return }
         if src == .system {
-            return system.send(cmd == "playpause" ? "toggle" : cmd == "next track" ? "next" : "previous")
+            return system.send(cmd == "playpause" ? "toggle" : cmd == "next track" ? "next" : "previous", to: systemPlayer)
         }
         run("tell application \"\(src.rawValue)\" to \(cmd)") { _ in }
     }
@@ -168,21 +189,48 @@ final class MediaController: ObservableObject {
         loadArtwork(for: src, key: "\(src.rawValue)|\(title)|\(artist)|\(info["Album"] as? String ?? "")")
     }
 
-    /// A line from the system's Now Playing. Spotify and Music keep their own,
-    /// richer connection while they are followed.
-    private func handleSystem(_ info: [String: Any]) {
-        let app = info["bundle"] as? String ?? ""
-        if (app == Source.spotify.bundleID && Source.spotify.isEnabled)
-            || (app == Source.music.bundleID && Source.music.isEnabled) { return }
-        let name = info["title"] as? String ?? ""
-        let playing = (info["playing"] as? NSNumber)?.boolValue ?? false
-        guard !name.isEmpty else {
+    /// Pauses one player, by its bundle identifier.
+    func pause(_ player: Player) {
+        if player.bundle == Source.spotify.bundleID || player.bundle == Source.music.bundleID,
+           let native = Source(bundle: player.bundle), native.isRunning {
+            run("tell application \"\(native.rawValue)\" to pause") { _ in }
+        } else {
+            system.send("pause", to: player.bundle)
+        }
+        playingElsewhere.removeAll { $0 == player }
+    }
+
+    /// A line from the system's Now Playing: every player it knows of.
+    /// Spotify and Music keep their own, richer connection while followed.
+    private func handleSystem(_ line: [String: Any]) {
+        let players = line["players"] as? [[String: Any]] ?? []
+        playingElsewhere = players.compactMap { p in
+            guard (p["playing"] as? NSNumber)?.boolValue == true, let bundle = p["bundle"] as? String else { return nil }
+            let parent = p["parent"] as? String ?? ""
+            return Player(bundle: bundle, app: Self.appName(parent.isEmpty ? bundle : parent),
+                          title: p["title"] as? String ?? "", artist: p["artist"] as? String ?? "")
+        }
+        let others = players.filter { p in
+            let app = p["bundle"] as? String ?? ""
+            return !((app == Source.spotify.bundleID && Source.spotify.isEnabled)
+                     || (app == Source.music.bundleID && Source.music.isEnabled))
+        }
+        // The one to show: a playing one, else the one already shown, else any.
+        let shown = others.first { ($0["playing"] as? NSNumber)?.boolValue == true }
+            ?? others.first { source == .system && "\($0["bundle"] ?? "")|\($0["title"] ?? "")|\($0["artist"] ?? "")|\($0["album"] ?? "")" == systemIdentity }
+            ?? others.first
+        guard let info = shown else {
             if source == .system { clear() }
             return
         }
-        // A paused player does not take over from one that is playing.
-        if !playing, let current = source, current != .system, isPlaying { return }
+        let app = info["bundle"] as? String ?? ""
+        let name = info["title"] as? String ?? ""
+        let playing = (info["playing"] as? NSNumber)?.boolValue ?? false
+        // A paused player does not take over from one that is playing, nor
+        // from Spotify or Music shown paused.
+        if !playing, let current = source, current != .system { return }
         source = .system
+        systemPlayer = app
         let parent = info["parent"] as? String ?? ""
         systemApp = parent.isEmpty ? app : parent
         isPlaying = playing
@@ -198,6 +246,11 @@ final class MediaController: ObservableObject {
         }
         systemIdentity = identity
         artworkKey = ""
+    }
+
+    private static func appName(_ bundle: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return bundle }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 
     private func clear() {
@@ -342,12 +395,12 @@ final class NowPlayingStream {
         buffer = Data()
     }
 
-    func send(_ command: String) {
+    func send(_ command: String, to player: String = "") {
         guard let library = Self.library, let script = Self.script else { return }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
         process.arguments = [script, library, "nook_send"]
-        process.environment = ["NOOK_NP_COMMAND": command]
+        process.environment = ["NOOK_NP_COMMAND": command, "NOOK_NP_TARGET": player]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()

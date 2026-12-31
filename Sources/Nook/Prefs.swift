@@ -22,6 +22,7 @@ enum Prefs {
     static let anyPlayer = "anyPlayer"              // follow any player via the system Now Playing
     static let musicSource = "musicSource"          // "spotify" | "music" | "both"
     static let mediaIdle = "mediaIdle"
+    static let keepPaused = "keepPaused"
     static let showTrackChange = "showTrackChange"
     static let hoverTitleOnly = "hoverTitleOnly"
     static let showVolume = "showVolume"
@@ -73,6 +74,7 @@ enum Prefs {
             musicSource: "spotify",
             anyPlayer: false,
             mediaIdle: 3.0,
+            keepPaused: true,
             showTrackChange: true,
             hoverTitleOnly: true,
             showVolume: false,

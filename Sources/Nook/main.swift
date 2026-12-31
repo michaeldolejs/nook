@@ -176,7 +176,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
         media.$title
             .removeDuplicates()
-            .sink { [weak self] title in self?.model.trackTitle = title }
+            .sink { [weak self] title in
+                guard let self else { return }
+                self.model.trackTitle = title
+                // A paused song read at launch, or a player gone, shows or hides it.
+                DispatchQueue.main.async { self.updateMediaVisibility(playing: self.media.isPlaying) }
+            }
+            .store(in: &cancellables)
+        media.$playingElsewhere
+            .removeDuplicates()
+            .sink { [weak self] players in self?.model.playingSources = players }
             .store(in: &cancellables)
         media.$artist
             .removeDuplicates()
@@ -255,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The thread list and widths read their settings directly.
         model.objectWillChange.send()
         if !Prefs.bool(Prefs.showMedia) { updateMediaVisibility(playing: false) }
-        else if media.isPlaying { setMediaVisible(true) }
+        else { updateMediaVisibility(playing: media.isPlaying) }
     }
 
     private func batteryChanged(_ level: Int, _ event: BatteryEvent) {
@@ -282,12 +291,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// After pausing, playback stays visible in the notch for a moment.
+    /// Paused music stays in the notch (or, if the user prefers, for a moment).
     private func updateMediaVisibility(playing: Bool) {
         mediaIdleWork?.cancel()
         mediaIdleWork = nil
         guard Prefs.bool(Prefs.showMedia) else { return setMediaVisible(false) }
         if playing { return setMediaVisible(true) }
+        if Prefs.bool(Prefs.keepPaused) { return setMediaVisible(media.hasTrack) }
         guard model.mediaVisible else { return }
         mediaIdleWork = schedule(after: Prefs.double(Prefs.mediaIdle)) { [weak self] in
             self?.setMediaVisible(false)

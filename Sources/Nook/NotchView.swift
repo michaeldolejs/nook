@@ -142,6 +142,10 @@ private struct CollapsedContent: View {
     var body: some View {
         VStack(spacing: 0) {
             slots
+            if model.showsSources {
+                SourceList(model: model, media: media)
+                    .transition(.blurFade)
+            }
             if let under = model.underLine {
                 // Song and artist, as on a display without a notch, or what an
                 // agent needs.
@@ -761,6 +765,41 @@ private struct AgentIcon: View {
                 .font(.system(size: kind == .claude ? 12 : 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.3))
         }
+    }
+}
+
+// MARK: Sources
+
+/// Two or more players at once: each on a line, with a button to pause it.
+private struct SourceList: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var media: MediaController
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(model.playingSources) { player in
+                HStack(spacing: 8) {
+                    (Text(player.app).foregroundColor(.white)
+                     + Text(player.title.isEmpty ? "" : "  " + player.title).foregroundColor(.white.opacity(0.55)))
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Button { media.pause(player) } label: {
+                        Image(systemName: "pause.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(width: 22, height: 18)
+                            .background(Capsule().fill(.white.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Pause \(player.app)")
+                }
+                .frame(height: NotchModel.sourceRowHeight)
+            }
+        }
+        .padding(.horizontal, NotchModel.ear + 10)
+        .padding(.bottom, 6)
     }
 }
 

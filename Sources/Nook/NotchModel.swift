@@ -46,6 +46,14 @@ final class NotchModel: ObservableObject {
     @Published var mediaVisible = false
     /// Spotify has a song loaded, even paused and hidden from the notch.
     @Published var hasTrack = false
+    /// Players playing at the same time (with the "other players" option on).
+    @Published var playingSources: [MediaController.Player] = []
+    static let sourceRowHeight: CGFloat = 22
+    /// Hovering the music side with two or more players going lists them,
+    /// each with a pause button.
+    var showsSources: Bool {
+        hoveringMusic && hoverTitleOnly && playingSources.count >= 2 && !expanded && alerts.isEmpty && hud == nil
+    }
     /// Music shows in the notch: while it plays, or, when hidden, as soon as
     /// the pointer comes near, so the notch slides out to its sides.
     var showsMedia: Bool { mediaVisible || (hovering && hasTrack && Prefs.bool(Prefs.showMedia)) }
@@ -211,7 +219,9 @@ final class NotchModel: ObservableObject {
         // Beside a real notch the menu bar icons sit close, so hovering does
         // not widen it into them.
         CGSize(width: centerWidth + 2 * sideWidth + 2 * Self.ear + (hovering && !hasPhysicalNotch ? 10 : 0),
-               height: baseSize.height + (hovering ? 4 : 0) + (showsPeek ? Self.peekHeight : 0))
+               height: baseSize.height + (hovering ? 4 : 0)
+                   + (showsSources ? CGFloat(playingSources.count) * Self.sourceRowHeight + 6
+                      : showsPeek ? Self.peekHeight : 0))
     }
 
     /// The line under a real notch: what Claude or Codex needs, or the song.
@@ -223,6 +233,7 @@ final class NotchModel: ObservableObject {
         if case .battery(_, let event) = hud, event == .low || event == .charged { return (event.title, "") }
         guard hud == nil else { return nil }
         if let alert = alerts.first { return (alert.title, alert.message) }
+        if showsSources { return nil }
         if showsMedia, let title = shownTitle { return (title, title == trackTitle ? trackArtist : "") }
         return nil
     }
