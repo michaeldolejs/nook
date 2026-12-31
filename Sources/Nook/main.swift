@@ -461,8 +461,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let target = model.hoverTarget(at: NSEvent.mouseLocation, on: screen)
             // On a notch the music side only names the song (a click opens the
             // player); the agents side opens the thread list.
+            // Below the notch row, over the list of players, the pointer may go
+            // anywhere (the pause buttons sit on the right) without losing it.
+            let overSources = model.showsSources
+                && NSEvent.mouseLocation.y < screen.frame.maxY - model.baseSize.height
             let musicSide = model.hoverTitleOnly && model.alerts.isEmpty
-                && (target ?? (NSEvent.mouseLocation.x < screen.frame.midX ? .player : .agents)) == .player
+                && (overSources || (target ?? (NSEvent.mouseLocation.x < screen.frame.midX ? .player : .agents)) == .player)
             if model.hoveringMusic != musicSide { model.hoveringMusic = musicSide }
             guard let target, !(musicSide && target == .player) else {
                 openWork?.cancel()
