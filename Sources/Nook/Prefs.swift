@@ -19,6 +19,7 @@ enum Prefs {
     static let showDuringRemoteDesktop = "showDuringRemoteDesktop"
 
     static let showMedia = "showMedia"
+    static let anyPlayer = "anyPlayer"              // follow any player via the system Now Playing
     static let musicSource = "musicSource"          // "spotify" | "music" | "both"
     static let mediaIdle = "mediaIdle"
     static let showTrackChange = "showTrackChange"
@@ -70,6 +71,7 @@ enum Prefs {
             showDuringRemoteDesktop: true,
             showMedia: true,
             musicSource: "spotify",
+            anyPlayer: false,
             mediaIdle: 3.0,
             showTrackChange: true,
             hoverTitleOnly: true,

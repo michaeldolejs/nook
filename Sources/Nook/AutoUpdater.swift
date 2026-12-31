@@ -40,7 +40,7 @@ final class AutoUpdater {
         for name in ["Package.swift", "build.sh"] {
             if let date = modified(project.appendingPathComponent(name)) { dates.append(date) }
         }
-        for folder in ["Sources", "Resources"] {
+        for folder in ["Sources", "Resources", "NowPlaying"] {
             let enumerator = FileManager.default.enumerator(
                 at: project.appendingPathComponent(folder), includingPropertiesForKeys: [.contentModificationDateKey])
             while let url = enumerator?.nextObject() as? URL {

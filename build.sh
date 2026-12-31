@@ -25,6 +25,11 @@ else
   cp "$SCRATCH/release/Nook" "$APP/Contents/MacOS/Nook"
 fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The Now Playing reader for other players: a library that /usr/bin/perl loads.
+NP_ARCHS=(-arch arm64); [[ -n "$RELEASE_VERSION" ]] && NP_ARCHS=(-arch arm64 -arch x86_64)
+clang -dynamiclib -fobjc-arc -O2 "${NP_ARCHS[@]}" -mmacosx-version-min=14.0 -framework Foundation -framework AppKit \
+  NowPlaying/NowPlaying.m -o "$APP/Contents/Resources/NookNowPlaying.dylib"
+cp NowPlaying/nowplaying.pl "$APP/Contents/Resources/nowplaying.pl"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

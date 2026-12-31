@@ -4,7 +4,7 @@
 
 Your MacBook's notch, put to work. Nook turns the notch into a small panel for:
 
-- **Music**: what's playing in Spotify or Music, with play/pause and skip.
+- **Music**: what's playing in Spotify or Music, with play/pause and skip. Optionally any other player macOS shows under Now Playing: YouTube in the browser, Tidal, SoundCloud, Podcasts.
 - **Battery**: a notice when you plug in or unplug, when the battery is charged and when it runs low.
 - **Focus**: a notice when Do Not Disturb or another Focus turns on or off (off by default).
 - **Agents**: your Claude Code, Codex, Antigravity and OpenCode sessions. Nook shows whether each one is working, done or needs you, and alerts you in the notch when it needs you.

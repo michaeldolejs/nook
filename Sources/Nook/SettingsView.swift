@@ -42,6 +42,7 @@ struct SettingsView: View {
 
     @AppStorage(Prefs.showMedia) private var showMedia = true
     @AppStorage(Prefs.musicSource) private var musicSource = "spotify"
+    @AppStorage(Prefs.anyPlayer) private var anyPlayer = false
     @AppStorage(Prefs.mediaIdle) private var mediaIdle = 3.0
     @AppStorage(Prefs.showTrackChange) private var showTrackChange = true
     @AppStorage(Prefs.hoverTitleOnly) private var hoverTitleOnly = true
@@ -407,6 +408,10 @@ struct SettingsView: View {
                     Text("Music").tag("music")
                     Text("Spotify and Music").tag("both")
                 }
+                Toggle("Also follow other players", isOn: $anyPlayer)
+                Text("YouTube and other sites in your browser, Tidal, SoundCloud and anything else macOS shows under Now Playing. Uses an unofficial way to read it, which a macOS update may break.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Show what is playing when collapsed", isOn: $showMedia)
                 if showMedia {
                     slider("Hide after pausing for", value: $mediaIdle, range: 0...30, unit: "s", digits: 0)

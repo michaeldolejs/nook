@@ -1,22 +1,35 @@
 import AppKit
 
-/// What is playing in Spotify or Music.
-/// Changes arrive through both apps' distributed notifications; control and artwork use AppleScript.
+/// What is playing in Spotify or Music, and optionally in any other player.
+/// Spotify and Music: changes arrive through their distributed notifications;
+/// control and artwork use AppleScript. Any other player (browsers, Tidal,
+/// SoundCloud…): the system's Now Playing, read by `NowPlayingStream`.
 final class MediaController: ObservableObject {
     enum Source: String {
         case spotify = "Spotify"
         case music = "Music"
+        /// Any other player, through the system's Now Playing.
+        case system = "System"
 
-        var bundleID: String { self == .spotify ? "com.spotify.client" : "com.apple.Music" }
+        var bundleID: String {
+            switch self {
+            case .spotify: return "com.spotify.client"
+            case .music: return "com.apple.Music"
+            case .system: return ""
+            }
+        }
         var notification: Notification.Name {
             Notification.Name(self == .spotify ? "com.spotify.client.PlaybackStateChanged" : "com.apple.Music.playerInfo")
         }
         /// Whether the user wants this app followed at all.
         var isEnabled: Bool {
+            if self == .system { return Prefs.bool(Prefs.anyPlayer) }
             let choice = Prefs.string(Prefs.musicSource)
             return choice == "both" || choice == (self == .spotify ? "spotify" : "music")
         }
-        var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
+        var isRunning: Bool {
+            self == .system || !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        }
     }
 
     @Published var title = ""
@@ -33,6 +46,10 @@ final class MediaController: ObservableObject {
 
     private let queue = DispatchQueue(label: "nook.media.script")
     private var artworkKey = ""
+    private let system = NowPlayingStream()
+    /// The app behind the system's Now Playing (its parent app for a web player).
+    private var systemApp = ""
+    private var systemIdentity = ""
 
     func start() {
         for src in [Source.spotify, .music] {
@@ -45,7 +62,7 @@ final class MediaController: ObservableObject {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
-            guard let self, let src = self.source,
+            guard let self, let src = self.source, src != .system,
                   let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.bundleIdentifier == src.bundleID else { return }
             self.clear()
@@ -55,14 +72,26 @@ final class MediaController: ObservableObject {
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
+            self.updateSystemStream()
             let choice = Prefs.string(Prefs.musicSource)
             guard choice != self.lastSourceChoice else { return }
             self.lastSourceChoice = choice
             if let current = self.source, !current.isEnabled { self.clear() }
+            // The reader only reports changes; a fresh one reports the player now.
+            if Source.system.isEnabled { self.system.stop(); self.system.start() }
             self.refresh()
         }
         lastSourceChoice = Prefs.string(Prefs.musicSource)
+        system.onUpdate = { [weak self] info in self?.handleSystem(info) }
+        updateSystemStream()
         refresh()
+    }
+
+    private func updateSystemStream() {
+        if Source.system.isEnabled { system.start() } else {
+            system.stop()
+            if source == .system { clear() }
+        }
     }
 
     private var lastSourceChoice = ""
@@ -76,6 +105,7 @@ final class MediaController: ObservableObject {
         guard let src = source, src.isRunning, duration > 0 else { return }
         let target = min(max(0, seconds), duration)
         setPosition(target)
+        if src == .system { return system.send("seek:\(target)") }
         run("tell application \"\(src.rawValue)\" to set player position to \(Int(target))") { _ in }
     }
 
@@ -100,12 +130,16 @@ final class MediaController: ObservableObject {
 
     func openSourceApp() {
         guard let src = source,
-              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: src.bundleID) else { return }
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: src == .system ? systemApp : src.bundleID)
+        else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 
     private func command(_ cmd: String) {
         guard let src = source, src.isRunning else { return }
+        if src == .system {
+            return system.send(cmd == "playpause" ? "toggle" : cmd == "next track" ? "next" : "previous")
+        }
         run("tell application \"\(src.rawValue)\" to \(cmd)") { _ in }
     }
 
@@ -134,6 +168,38 @@ final class MediaController: ObservableObject {
         loadArtwork(for: src, key: "\(src.rawValue)|\(title)|\(artist)|\(info["Album"] as? String ?? "")")
     }
 
+    /// A line from the system's Now Playing. Spotify and Music keep their own,
+    /// richer connection while they are followed.
+    private func handleSystem(_ info: [String: Any]) {
+        let app = info["bundle"] as? String ?? ""
+        if (app == Source.spotify.bundleID && Source.spotify.isEnabled)
+            || (app == Source.music.bundleID && Source.music.isEnabled) { return }
+        let name = info["title"] as? String ?? ""
+        let playing = (info["playing"] as? NSNumber)?.boolValue ?? false
+        guard !name.isEmpty else {
+            if source == .system { clear() }
+            return
+        }
+        // A paused player does not take over from one that is playing.
+        if !playing, let current = source, current != .system, isPlaying { return }
+        source = .system
+        let parent = info["parent"] as? String ?? ""
+        systemApp = parent.isEmpty ? app : parent
+        isPlaying = playing
+        title = name
+        artist = info["artist"] as? String ?? ""
+        duration = (info["duration"] as? NSNumber)?.doubleValue ?? 0
+        setPosition((info["elapsed"] as? NSNumber)?.doubleValue ?? 0)
+        let identity = "\(app)|\(name)|\(artist)|\(info["album"] as? String ?? "")"
+        if let encoded = info["artwork"] as? String, let data = Data(base64Encoded: encoded) {
+            artwork = NSImage(data: data)
+        } else if identity != systemIdentity {
+            artwork = nil
+        }
+        systemIdentity = identity
+        artworkKey = ""
+    }
+
     private func clear() {
         title = ""
         artist = ""
@@ -141,6 +207,7 @@ final class MediaController: ObservableObject {
         artwork = nil
         source = nil
         artworkKey = ""
+        systemIdentity = ""
         duration = 0
         setPosition(0)
     }
@@ -179,6 +246,8 @@ final class MediaController: ObservableObject {
         guard key != artworkKey else { return }
         artworkKey = key
         switch src {
+        case .system:
+            break  // The cover comes with the Now Playing line.
         case .spotify:
             run("tell application \"Spotify\" to return artwork url of current track") { [weak self] out in
                 guard let self, let out, let url = URL(string: out) else { return }
@@ -226,6 +295,70 @@ final class MediaController: ObservableObject {
             let out = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
             let ok = process.terminationStatus == 0
             DispatchQueue.main.async { completion(ok ? out : nil) }
+        }
+    }
+}
+
+/// Runs the Now Playing reader: /usr/bin/perl loading NookNowPlaying.dylib
+/// (the system only lets Apple-signed processes read Now Playing). It prints
+/// one JSON line per change; commands go through a short second run.
+final class NowPlayingStream {
+    var onUpdate: (([String: Any]) -> Void)?
+    private var process: Process?
+    private var buffer = Data()
+    private var wanted = false
+
+    private static let library = Bundle.main.url(forResource: "NookNowPlaying", withExtension: "dylib")?.path
+    private static let script = Bundle.main.url(forResource: "nowplaying", withExtension: "pl")?.path
+
+    func start() {
+        wanted = true
+        guard process == nil, let library = Self.library, let script = Self.script else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [script, library, "nook_stream"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            DispatchQueue.main.async { self?.receive(data) }
+        }
+        process.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.process = nil
+                // It ended without being asked to: try again shortly.
+                if self.wanted { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if self.wanted { self.start() } } }
+            }
+        }
+        do { try process.run(); self.process = process } catch { AgentBridge.log("now playing reader failed: \(error)") }
+    }
+
+    func stop() {
+        wanted = false
+        process?.terminate()
+        process = nil
+        buffer = Data()
+    }
+
+    func send(_ command: String) {
+        guard let library = Self.library, let script = Self.script else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [script, library, "nook_send"]
+        process.environment = ["NOOK_NP_COMMAND": command]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+    }
+
+    private func receive(_ data: Data) {
+        buffer.append(data)
+        while let end = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<end]
+            buffer.removeSubrange(buffer.startIndex...end)
+            if let info = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { onUpdate?(info) }
         }
     }
 }
