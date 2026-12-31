@@ -23,6 +23,7 @@ enum Prefs {
     static let musicSource = "musicSource"          // "spotify" | "music" | "both"
     static let mediaIdle = "mediaIdle"
     static let keepPaused = "keepPaused"
+    static let hoverControls = "hoverControls"
     static let showTrackChange = "showTrackChange"
     static let hoverTitleOnly = "hoverTitleOnly"
     static let showVolume = "showVolume"
@@ -75,6 +76,7 @@ enum Prefs {
             anyPlayer: false,
             mediaIdle: 3.0,
             keepPaused: true,
+            hoverControls: false,
             showTrackChange: true,
             hoverTitleOnly: true,
             showVolume: false,

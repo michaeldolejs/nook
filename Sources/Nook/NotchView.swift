@@ -155,6 +155,11 @@ private struct CollapsedContent: View {
                     .frame(height: NotchModel.peekHeight, alignment: .top)
                     .transition(.blurFade)
             }
+            if model.showsHoverControls {
+                HoverControls(media: media)
+                    .frame(height: NotchModel.hoverControlsHeight, alignment: .top)
+                    .transition(.blurFade)
+            }
         }
     }
 
@@ -765,6 +770,46 @@ private struct AgentIcon: View {
                 .font(.system(size: kind == .claude ? 12 : 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.3))
         }
+    }
+}
+
+// MARK: Hover controls
+
+/// Under the song while hovering: back, play/pause, forward, and a thin bar.
+private struct HoverControls: View {
+    @ObservedObject var media: MediaController
+
+    var body: some View {
+        VStack(spacing: 5) {
+            HStack(spacing: 26) {
+                button("backward.fill", size: 11) { media.previous() }
+                button(media.isPlaying ? "pause.fill" : "play.fill", size: 14) { media.playPause() }
+                button("forward.fill", size: 11) { media.next() }
+            }
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let total = max(media.duration, 0)
+                let done = total > 0 ? media.position(at: context.date) / total : 0
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.18))
+                        Capsule().fill(.white.opacity(0.75)).frame(width: geo.size.width * done)
+                    }
+                }
+                .frame(height: 3)
+            }
+            .padding(.horizontal, NotchModel.ear + 24)
+        }
+    }
+
+    private func button(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .bold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 26, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -49,6 +49,13 @@ final class NotchModel: ObservableObject {
     /// Players playing at the same time (with the "other players" option on).
     @Published var playingSources: [MediaController.Player] = []
     static let sourceRowHeight: CGFloat = 22
+    static let hoverControlsHeight: CGFloat = 34
+    /// Hovering the music side may add small playback buttons and a progress
+    /// bar under the song, if the user turned that on.
+    var showsHoverControls: Bool {
+        Prefs.bool(Prefs.hoverControls) && hoveringMusic && hoverTitleOnly && !expanded
+            && alerts.isEmpty && hud == nil && !showsSources && hasTrack
+    }
     /// Hovering the music side with two or more players going lists them,
     /// each with a pause button.
     var showsSources: Bool {
@@ -221,7 +228,8 @@ final class NotchModel: ObservableObject {
         CGSize(width: centerWidth + 2 * sideWidth + 2 * Self.ear + (hovering && !hasPhysicalNotch ? 10 : 0),
                height: baseSize.height + (hovering ? 4 : 0)
                    + (showsSources ? CGFloat(playingSources.count) * Self.sourceRowHeight + 6
-                      : showsPeek ? Self.peekHeight : 0))
+                      : showsPeek ? Self.peekHeight : 0)
+                   + (showsHoverControls ? Self.hoverControlsHeight : 0))
     }
 
     /// The line under a real notch: what Claude or Codex needs, or the song.

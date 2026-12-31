@@ -45,6 +45,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.anyPlayer) private var anyPlayer = false
     @AppStorage(Prefs.mediaIdle) private var mediaIdle = 3.0
     @AppStorage(Prefs.keepPaused) private var keepPaused = true
+    @AppStorage(Prefs.hoverControls) private var hoverControls = false
     @AppStorage(Prefs.showTrackChange) private var showTrackChange = true
     @AppStorage(Prefs.hoverTitleOnly) private var hoverTitleOnly = true
     @AppStorage(Prefs.showVolume) private var showVolume = false
@@ -426,6 +427,9 @@ struct SettingsView: View {
                 }
                 Toggle("Animate the waveform", isOn: $animateWaveform)
                 Toggle("Hovering only shows the song; a click opens the player", isOn: $hoverTitleOnly)
+                if hoverTitleOnly {
+                    Toggle("Add playback buttons and a progress bar under the song", isOn: $hoverControls)
+                }
             } footer: {
                 Text("Nook only follows the chosen music app. Video in a browser, Netflix, YouTube or any other player never appears.")
             }

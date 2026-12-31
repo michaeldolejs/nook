@@ -30,6 +30,8 @@ enum Debug {
     static let startExpanded = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] != nil
     /// NOOK_DEBUG_EXPANDED=agents opens the thread list instead of the player.
     static let startWithThreads = ProcessInfo.processInfo.environment["NOOK_DEBUG_EXPANDED"] == "agents"
+    /// NOOK_DEBUG_HOVER=1 starts as if the pointer were on the music side.
+    static let hoverMusic = ProcessInfo.processInfo.environment["NOOK_DEBUG_HOVER"] != nil
     /// NOOK_DEBUG_BATTERY=low (or charged, connected, disconnected) shows that notice at start.
     static let batteryEvent = ProcessInfo.processInfo.environment["NOOK_DEBUG_BATTERY"].flatMap(BatteryEvent.init)
     /// NOOK_DEBUG_DISPLAY=1 adds a monitor to the settings' map, to see it without one.
@@ -89,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         model.panel = Debug.startWithThreads ? .agents : .player
         model.expanded = Debug.startExpanded
+        if Debug.hoverMusic { model.hovering = true; model.hoveringMusic = true }
         if let event = Debug.batteryEvent {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.batteryChanged(self.battery.level, event) }
         }
@@ -444,7 +447,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Mouse
 
     private func mouseMoved() {
-        guard let screen, !capture.capturing, !Debug.startExpanded else { return }
+        guard let screen, !capture.capturing, !Debug.startExpanded, !Debug.hoverMusic else { return }
         let inside = model.hitRect(on: screen).contains(NSEvent.mouseLocation)
         // Outside the notch the window ignores the mouse, so clicks reach whatever is below.
         panel.ignoresMouseEvents = !inside
@@ -463,7 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // player); the agents side opens the thread list.
             // Below the notch row, over the list of players, the pointer may go
             // anywhere (the pause buttons sit on the right) without losing it.
-            let overSources = model.showsSources
+            let overSources = (model.showsSources || model.showsHoverControls)
                 && NSEvent.mouseLocation.y < screen.frame.maxY - model.baseSize.height
             let musicSide = model.hoverTitleOnly && model.alerts.isEmpty
                 && (overSources || (target ?? (NSEvent.mouseLocation.x < screen.frame.midX ? .player : .agents)) == .player)
