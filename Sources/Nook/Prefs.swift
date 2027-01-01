@@ -15,6 +15,7 @@ enum Prefs {
     static let hideOnCapture = "hideOnCapture"
     static let hideDuringCalls = "hideDuringCalls"
     static let hideFromScreenshots = "hideFromScreenshots"
+    static let hideInGames = "hideInGames"
     static let hideInMissionControl = "hideInMissionControl"
     static let showDuringRemoteDesktop = "showDuringRemoteDesktop"
 
@@ -69,6 +70,7 @@ enum Prefs {
             hideOnCapture: true,
             hideDuringCalls: false,
             hideFromScreenshots: false,
+            hideInGames: true,
             hideInMissionControl: true,
             showDuringRemoteDesktop: true,
             showMedia: true,

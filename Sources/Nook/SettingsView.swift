@@ -38,6 +38,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.hideDuringCalls) private var hideDuringCalls = false
     @AppStorage(Prefs.hideFromScreenshots) private var hideFromScreenshots = false
     @AppStorage(Prefs.hideInMissionControl) private var hideInMissionControl = true
+    @AppStorage(Prefs.hideInGames) private var hideInGames = true
     @AppStorage(Prefs.showDuringRemoteDesktop) private var showDuringRemoteDesktop = true
 
     @AppStorage(Prefs.showMedia) private var showMedia = true
@@ -307,6 +308,7 @@ struct SettingsView: View {
         Form {
             Section {
                 Toggle("Hide in Mission Control", isOn: $hideInMissionControl)
+                Toggle("Hide while playing a game", isOn: $hideInGames)
                 Toggle("Hide from screenshots", isOn: $hideFromScreenshots)
             }
             Section {

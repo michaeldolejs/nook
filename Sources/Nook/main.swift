@@ -257,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func prefsChanged() {
+        updateGame(NSWorkspace.shared.frontmostApplication)
         updateMediaKeyTap()
         focus.setRunning(Prefs.bool(Prefs.showFocus))
         applyDockIcon()
@@ -356,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelHidden = false
 
     private func updatePanelVisibility() {
-        let hide = capture.capturing || inMissionControl
+        let hide = capture.capturing || inMissionControl || inGame
         guard hide != panelHidden else { return }
         panelHidden = hide
         if hide {
@@ -426,9 +427,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Codex has no "carried on" hook, so switching to its app counts as resolving.
+    /// A game is in front: Nook stays out of its way.
+    private var inGame = false
+
+    private func updateGame(_ app: NSRunningApplication?) {
+        let now = Prefs.bool(Prefs.hideInGames) && app.map(Self.isGame) == true
+        guard now != inGame else { return }
+        inGame = now
+        updatePanelVisibility()
+    }
+
+    /// A game says so in its Info.plist (the Games category or one of its
+    /// subcategories), or was installed by Steam.
+    private static func isGame(_ app: NSRunningApplication) -> Bool {
+        guard let url = app.bundleURL else { return false }
+        if url.path.contains("/steamapps/") { return true }
+        let category = Bundle(url: url)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String ?? ""
+        return category.hasPrefix("public.app-category.") && category.hasSuffix("games")
+    }
+
     @objc private func appActivated(_ note: Notification) {
-        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-              let id = app.bundleIdentifier else { return }
+        let front = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        updateGame(front)
+        guard let app = front, let id = app.bundleIdentifier else { return }
         for alert in model.alerts where alert.host.isEmpty && alert.source == "codex" && alert.bundleIDs.contains(id) {
             model.dismiss(alert)
         }
